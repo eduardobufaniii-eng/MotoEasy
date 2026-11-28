@@ -1,0 +1,761 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import type { SQLiteDatabase } from "expo-sqlite";
+import * as repo from "./db";
+import { avgSpeed, closeHourOn } from "./stats";
+import { keyOf, uid } from "./format";
+import type {
+  AppState,
+  Bill,
+  FuelLog,
+  Part,
+  ProfileMode,
+  Settings,
+  Shift,
+  ShiftSource,
+  Tx,
+  TxType,
+  Vehicle,
+} from "./types";
+import { makePart, type PartDef } from "./parts";
+import { syncReminders } from "./reminders";
+import { clearRemote, syncNow as runSync } from "./sync";
+import { useTheme } from "./theme";
+
+type NewTx = { type: TxType; amount: number; tag: string; note?: string };
+type NewVehicle = {
+  alias: string;
+  model: string;
+  year: number;
+  km: number;
+  fuelType: Vehicle["fuelType"];
+};
+
+type Ctx = {
+  state: AppState;
+  vehicle: Vehicle;
+  vehicles: Vehicle[];
+  syncState: "idle" | "syncing" | "error" | "off";
+  lastSync: string | null;
+  syncNow: () => Promise<void>;
+  addTx: (input: NewTx) => { autoStarted: boolean };
+  removeTx: (id: string) => void;
+  beginShift: (source?: ShiftSource, app?: string) => boolean;
+  stopShift: (kmEnd?: number) => Promise<Shift | null>;
+  replacePart: (id: string) => void;
+  addPart: (def: PartDef, extra?: { brand?: string; model?: string; lastKm?: number; intervalKm?: number }) => void;
+  updatePart: (id: string, patch: Partial<Part>) => void;
+  removePart: (id: string) => void;
+  updateSettings: (patch: Partial<Settings>) => void;
+  updateVehicle: (patch: Partial<Vehicle>) => void;
+  setActiveVehicle: (id: string) => void;
+  addVehicle: (input: NewVehicle) => string | null;
+  setMode: (mode: ProfileMode) => void;
+  resetInstallment: () => void;
+  addBill: (input: { name: string; amount: number; dueDay: number }) => void;
+  updateBill: (id: string, patch: Partial<Bill>) => void;
+  removeBill: (id: string) => void;
+  payBill: (id: string) => void;
+  unpayBill: (id: string) => void;
+  addFuelLog: (input: {
+    amount: number;
+    liters: number;
+    odometer: number;
+    full: boolean;
+    fuel: "gas" | "alc";
+    note?: string;
+  }) => FuelLog;
+  removeFuelLog: (id: string) => void;
+  clearTx: (type?: "in" | "out") => Promise<void>;
+  clearShifts: () => Promise<void>;
+  clearParts: () => Promise<void>;
+  wipe: () => Promise<void>;
+};
+
+const StoreCtx = createContext<Ctx | null>(null);
+
+const nowIso = () => new Date().toISOString();
+
+const monthKeyOf = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+export function StoreProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
+  const { c } = useTheme();
+  const [state, setState] = useState<AppState | null>(null);
+  const [syncState, setSyncState] = useState<"idle" | "syncing" | "error" | "off">(
+    userId === "local" ? "off" : "idle"
+  );
+  const [lastSync, setLastSync] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const ref = useRef<AppState | null>(null);
+  const dbRef = useRef<SQLiteDatabase | null>(null);
+  const syncingRef = useRef(false);
+  const syncedOnceRef = useRef(false);
+
+  const commit = useCallback((next: AppState) => {
+    ref.current = next;
+    setState(next);
+  }, []);
+
+  const doSync = useCallback(async () => {
+    const db = dbRef.current;
+    if (!db || userId === "local" || syncingRef.current) return;
+    syncingRef.current = true;
+    setSyncState("syncing");
+    const res = await runSync(db, userId);
+    syncingRef.current = false;
+    if (!res.ok) {
+      setSyncState("error");
+      return;
+    }
+    setSyncState("idle");
+    setLastSync(res.at ?? new Date().toISOString());
+    if ((res.pushed ?? 0) + (res.pulled ?? 0) > 0) {
+      const fresh = await repo.loadState(db, { demo: false });
+      commit(fresh);
+    }
+  }, [userId, commit]);
+
+  useEffect(() => {
+    let alive = true;
+    let settled = false;
+
+    // rede de segurança: se o banco travar, mostra erro com "tentar de novo"
+    // em vez de deixar a tela preta com spinner pra sempre
+    const slow = setTimeout(() => {
+      if (!alive || settled) return;
+      setLoadError("está demorando pra abrir seus dados. toque em tentar de novo.");
+    }, 15_000);
+
+    (async () => {
+      try {
+        const handle = await repo.getDb(userId);
+        // conta nova começa vazia: o tutorial ensina a cadastrar a moto
+        let loaded = await repo.loadState(handle, { demo: false });
+        loaded = await healStale(handle, loaded);
+        if (!alive) return;
+        settled = true;
+        clearTimeout(slow);
+        dbRef.current = handle;
+        setLoadError(null);
+        commit(loaded);
+      } catch (e) {
+        if (!alive) return;
+        settled = true;
+        clearTimeout(slow);
+        setLoadError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      alive = false;
+      clearTimeout(slow);
+    };
+  }, [userId, commit, attempt]);
+
+  const finishShift = useCallback(
+    async (end: Date, kmEndInput?: number) => {
+      const s = ref.current;
+      const handle = dbRef.current;
+      const active = s?.activeShift;
+      if (!s || !handle || !active) return null;
+
+      const start = new Date(active.start);
+      // turno esquecido aberto por dias não pode virar 40h de trabalho
+      const maxEnd = start.getTime() + 16 * 3_600_000;
+      const safeEnd = end.getTime() > maxEnd ? new Date(maxEnd) : end;
+      const hours = Math.max(0, (safeEnd.getTime() - start.getTime()) / 3_600_000);
+      const extraKm =
+        hours >= 0.05 ? Math.max(1, Math.round(hours * avgSpeed(s.shifts))) : 0;
+      const kmEnd = kmEndInput ?? active.kmStart + extraKm;
+
+      const shift: Shift = {
+        id: uid(),
+        vehicleId: active.vehicleId,
+        start: active.start,
+        end: safeEnd.toISOString(),
+        kmStart: active.kmStart,
+        kmEnd,
+        estimated: kmEndInput === undefined,
+        source: active.source,
+        app: active.app ?? null,
+        updatedAt: nowIso(),
+      };
+
+      const vehicles = s.vehicles.map((v) =>
+        v.id === shift.vehicleId
+          ? { ...v, km: Math.max(v.km, kmEnd), updatedAt: nowIso() }
+          : v
+      );
+      const touched = vehicles.find((v) => v.id === shift.vehicleId);
+
+      commit({ ...s, shifts: [shift, ...s.shifts], vehicles, activeShift: null });
+
+      await repo.saveShift(handle, shift);
+      await repo.saveActiveShift(handle, null);
+      if (touched) await repo.saveVehicle(handle, touched);
+      return shift;
+    },
+    [commit]
+  );
+
+  const autoClose = useCallback(async () => {
+    const s = ref.current;
+    if (!s?.activeShift || !s.settings.autoClose) return;
+    const start = new Date(s.activeShift.start);
+    if (keyOf(start) !== keyOf(new Date())) return;
+    const limit = closeHourOn(new Date(), s.settings.closeHour);
+    if (Date.now() < limit.getTime() || limit <= start) return;
+    // começou faltando menos de 10 min pra fechar: não vale registrar turno
+    if (limit.getTime() - start.getTime() < 10 * 60_000) {
+      const db = dbRef.current;
+      commit({ ...s, activeShift: null });
+      if (db) void repo.saveActiveShift(db, null);
+      return;
+    }
+    await finishShift(limit);
+  }, [finishShift, commit]);
+
+  useEffect(() => {
+    if (!state || userId === "local" || syncedOnceRef.current) return;
+    syncedOnceRef.current = true;
+    void doSync();
+  }, [state, userId, doSync]);
+
+  useEffect(() => {
+    if (!state || userId === "local") return;
+    const id = setTimeout(() => {
+      void doSync();
+    }, 5000);
+    return () => clearTimeout(id);
+  }, [state, userId, doSync]);
+
+  useEffect(() => {
+    if (!state) return;
+    const id = setInterval(() => {
+      void autoClose();
+    }, 20_000);
+    void autoClose();
+    return () => clearInterval(id);
+  }, [state, autoClose]);
+
+  useEffect(() => {
+    if (!state) return;
+    const v = state.vehicles.find((x) => x.id === state.activeVehicle) ?? state.vehicles[0];
+    if (!v) return;
+    const id = setTimeout(() => {
+      void syncReminders(state, v);
+    }, 2500);
+    return () => clearTimeout(id);
+  }, [state]);
+
+  const value = useMemo<Ctx | null>(() => {
+    if (!state) return null;
+    const handle = () => dbRef.current;
+
+    const vehicle =
+      state.vehicles.find((v) => v.id === state.activeVehicle) ?? state.vehicles[0];
+
+    return {
+      state,
+      vehicle,
+      vehicles: state.vehicles,
+      syncState,
+      lastSync,
+      syncNow: doSync,
+      addTx: (input) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return { autoStarted: false };
+        const tx: Tx = {
+          id: uid(),
+          type: input.type,
+          amount: Math.round(input.amount * 100) / 100,
+          tag: input.tag,
+          ts: nowIso(),
+          note: input.note?.trim() || null,
+          updatedAt: nowIso(),
+        };
+
+        let next: AppState = { ...s, tx: [tx, ...s.tx] };
+        let autoStarted = false;
+
+        if (tx.type === "in" && s.settings.autoShift && !s.activeShift) {
+          const v = s.vehicles.find((x) => x.id === s.activeVehicle) ?? s.vehicles[0];
+          next = {
+            ...next,
+            activeShift: {
+              start: tx.ts,
+              kmStart: v?.km ?? 0,
+              vehicleId: v?.id ?? "",
+              source: "income",
+              app: null,
+            },
+          };
+          autoStarted = true;
+        }
+
+        commit(next);
+        void repo.saveTx(db, tx);
+        if (next.activeShift) void repo.saveActiveShift(db, next.activeShift);
+        return { autoStarted };
+      },
+
+      removeTx: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        commit({ ...s, tx: s.tx.filter((t) => t.id !== id) });
+        void repo.deleteTxRow(db, id);
+      },
+
+      beginShift: (source: ShiftSource = "manual", app?: string) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db || s.activeShift) return false;
+        const v = s.vehicles.find((x) => x.id === s.activeVehicle) ?? s.vehicles[0];
+        const active = {
+          start: nowIso(),
+          kmStart: v?.km ?? 0,
+          vehicleId: v?.id ?? "",
+          source,
+          app: app ?? null,
+        };
+        commit({ ...s, activeShift: active });
+        void repo.saveActiveShift(db, active);
+        return true;
+      },
+
+      stopShift: async (kmEnd) => {
+        const s = ref.current;
+        if (!s?.activeShift) return null;
+        const elapsed = Date.now() - new Date(s.activeShift.start).getTime();
+        if (elapsed < 60_000 && kmEnd === undefined) {
+          const db = handle();
+          commit({ ...s, activeShift: null });
+          if (db) void repo.saveActiveShift(db, null);
+          return null;
+        }
+        return finishShift(new Date(), kmEnd);
+      },
+
+      replacePart: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const v = s.vehicles.find((x) => x.id === s.activeVehicle) ?? s.vehicles[0];
+        const parts = s.parts.map((p) =>
+          p.id === id ? { ...p, lastKm: v?.km ?? 0, updatedAt: nowIso() } : p
+        );
+        commit({ ...s, parts });
+        const touched = parts.find((p) => p.id === id);
+        if (touched) void repo.savePart(db, touched);
+      },
+
+      addPart: (def, extra) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const v = s.vehicles.find((x) => x.id === s.activeVehicle) ?? s.vehicles[0];
+        if (!v) return;
+        const part = { ...makePart(def, v.id, v.km, false, extra), id: uid() };
+        commit({ ...s, parts: [...s.parts, part] });
+        void repo.savePart(db, part);
+      },
+
+      updatePart: (id, patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const parts = s.parts.map((p) =>
+          p.id === id ? { ...p, ...patch, updatedAt: nowIso() } : p
+        );
+        commit({ ...s, parts });
+        const touched = parts.find((p) => p.id === id);
+        if (touched) void repo.savePart(db, touched);
+      },
+
+      removePart: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        commit({ ...s, parts: s.parts.filter((p) => p.id !== id) });
+        void repo.deletePartRow(db, id);
+      },
+
+      updateSettings: (patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const settings = { ...s.settings, ...patch };
+        commit({ ...s, settings });
+        void repo.saveSettings(db, settings);
+      },
+
+      updateVehicle: (patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const vehicles = s.vehicles.map((v) =>
+          v.id === s.activeVehicle ? { ...v, ...patch, updatedAt: nowIso() } : v
+        );
+        commit({ ...s, vehicles });
+        const touched = vehicles.find((v) => v.id === s.activeVehicle);
+        if (touched) void repo.saveVehicle(db, touched);
+      },
+
+      setActiveVehicle: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db || !s.vehicles.some((v) => v.id === id)) return;
+        commit({ ...s, activeVehicle: id });
+        void repo.setMeta(db, "active_vehicle", id);
+      },
+
+      addVehicle: (input) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return null;
+        const id = uid();
+        const v: Vehicle = {
+          id,
+          alias: input.alias.trim() || "Principal",
+          model: input.model.trim() || "Moto",
+          year: Math.round(input.year) || new Date().getFullYear(),
+          km: Math.max(0, Math.round(input.km)),
+          fuelType: input.fuelType,
+          gasPrice: 5.89,
+          gasKm: 38,
+          alcPrice: 4.09,
+          alcKm: 26,
+          oilLastKm: Math.max(0, Math.round(input.km)),
+          oilInterval: 2000,
+          installmentAmount: 0,
+          installmentTotal: 0,
+          installmentPaid: 0,
+          installmentDay: 10,
+          installmentLastPaid: null,
+          updatedAt: nowIso(),
+        };
+        commit({
+          ...s,
+          vehicles: [...s.vehicles, v],
+          activeVehicle: id,
+        });
+        void repo.saveVehicle(db, v);
+        void repo.setMeta(db, "active_vehicle", id);
+        return id;
+      },
+
+      setMode: (mode) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const settings = { ...s.settings, mode };
+        commit({ ...s, settings });
+        void repo.saveSettings(db, settings);
+      },
+
+      resetInstallment: () => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const vehicles = s.vehicles.map((v) =>
+          v.id === s.activeVehicle
+            ? {
+                ...v,
+                installmentAmount: 0,
+                installmentTotal: 0,
+                installmentPaid: 0,
+                installmentLastPaid: null,
+                updatedAt: nowIso(),
+              }
+            : v
+        );
+        commit({ ...s, vehicles });
+        const touched = vehicles.find((v) => v.id === s.activeVehicle);
+        if (touched) void repo.saveVehicle(db, touched);
+      },
+
+      addBill: (input) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const bill: Bill = {
+          id: uid(),
+          name: input.name.trim() || "Conta",
+          amount: Math.round(Math.max(0, input.amount) * 100) / 100,
+          dueDay: Math.min(28, Math.max(1, Math.round(input.dueDay || 10))),
+          paidMonth: null,
+          txId: null,
+          updatedAt: nowIso(),
+        };
+        const bills = [...s.bills, bill];
+        commit({ ...s, bills });
+        void repo.saveBills(db, bills);
+      },
+
+      updateBill: (id, patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const bills = s.bills.map((b) =>
+          b.id === id ? { ...b, ...patch, updatedAt: nowIso() } : b
+        );
+        commit({ ...s, bills });
+        void repo.saveBills(db, bills);
+      },
+
+      removeBill: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const bills = s.bills.filter((b) => b.id !== id);
+        commit({ ...s, bills });
+        void repo.saveBills(db, bills);
+      },
+
+      payBill: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const bill = s.bills.find((b) => b.id === id);
+        if (!bill) return;
+        const month = monthKeyOf();
+        if (bill.paidMonth === month) return;
+        const tx: Tx = {
+          id: uid(),
+          type: "out",
+          amount: bill.amount,
+          tag: "Contas",
+          ts: nowIso(),
+          note: bill.name,
+          updatedAt: nowIso(),
+        };
+        const bills = s.bills.map((b) =>
+          b.id === id ? { ...b, paidMonth: month, txId: tx.id, updatedAt: nowIso() } : b
+        );
+        commit({ ...s, tx: [tx, ...s.tx], bills });
+        void repo.saveTx(db, tx);
+        void repo.saveBills(db, bills);
+      },
+
+      unpayBill: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const bill = s.bills.find((b) => b.id === id);
+        if (!bill) return;
+        const bills = s.bills.map((b) =>
+          b.id === id ? { ...b, paidMonth: null, txId: null, updatedAt: nowIso() } : b
+        );
+        commit({
+          ...s,
+          bills,
+          tx: bill.txId ? s.tx.filter((t) => t.id !== bill.txId) : s.tx,
+        });
+        if (bill.txId) void repo.deleteTxRow(db, bill.txId);
+        void repo.saveBills(db, bills);
+      },
+
+      addFuelLog: (input) => {
+        const log: FuelLog = {
+          id: uid(),
+          ts: nowIso(),
+          amount: Math.round(Math.max(0, input.amount) * 100) / 100,
+          liters: Math.max(0, input.liters),
+          odometer: Math.round(Math.max(0, input.odometer)),
+          full: input.full,
+          fuel: input.fuel,
+          note: input.note?.trim() || null,
+          updatedAt: nowIso(),
+        };
+        const s = ref.current;
+        const db = handle();
+        if (s && db) {
+          const fuelLogs = [...s.fuelLogs, log];
+          commit({ ...s, fuelLogs });
+          void repo.saveFuelLogs(db, fuelLogs);
+        }
+        return log;
+      },
+
+      removeFuelLog: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const fuelLogs = s.fuelLogs.filter((l) => l.id !== id);
+        commit({ ...s, fuelLogs });
+        void repo.saveFuelLogs(db, fuelLogs);
+      },
+
+      clearTx: async (type) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const tx = type ? s.tx.filter((t) => t.type !== type) : [];
+        const bills =
+          !type || type === "out"
+            ? s.bills.map((b) =>
+                b.txId ? { ...b, paidMonth: null, txId: null, updatedAt: nowIso() } : b
+              )
+            : s.bills;
+        commit({ ...s, tx, bills });
+        await repo.clearTxRows(db, type);
+        if (bills !== s.bills) void repo.saveBills(db, bills);
+      },
+
+      clearShifts: async () => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        commit({ ...s, shifts: [], activeShift: null });
+        await repo.clearShiftRows(db);
+        await repo.saveActiveShift(db, null);
+      },
+
+      clearParts: async () => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        commit({ ...s, parts: s.parts.filter((p) => p.vehicleId !== s.activeVehicle) });
+        await repo.clearPartRows(db, s.activeVehicle);
+      },
+
+      wipe: async () => {
+        const db = handle();
+        if (!db) return;
+        await clearRemote(userId);
+        await repo.wipeData(db);
+        const fresh = await repo.loadState(db, { demo: false });
+        commit(fresh);
+      },
+    };
+  }, [state, commit, finishShift, syncState, lastSync, doSync, userId]);
+
+  // o memo abaixo devolve funções que só leem refs em eventos, nunca no render
+  // eslint-disable-next-line react-hooks/refs
+  if (!state || !value) {
+    if (loadError) {
+      return (
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: c.bg,
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 28,
+            gap: 12,
+          }}
+        >
+          <Text style={{ color: c.text, fontSize: 15, fontWeight: "700", textAlign: "center" }}>
+            não consegui abrir seus dados
+          </Text>
+          <Text style={{ color: c.muted, fontSize: 11.5, textAlign: "center", lineHeight: 17 }}>
+            {loadError}
+          </Text>
+          <Pressable
+            onPress={() => {
+              setLoadError(null);
+              setAttempt((n) => n + 1);
+            }}
+            style={({ pressed }) => ({
+              marginTop: 6,
+              borderRadius: 999,
+              backgroundColor: c.accent,
+              paddingHorizontal: 20,
+              paddingVertical: 11,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Text style={{ color: "#06130B", fontSize: 12.5, fontWeight: "700" }}>
+              tentar de novo
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={c.accent} />
+      </View>
+    );
+  }
+
+  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
+}
+
+export function useStore() {
+  const ctx = useContext(StoreCtx);
+  if (!ctx) throw new Error("useStore fora do StoreProvider");
+  return ctx;
+}
+
+export function useStoreMaybe() {
+  return useContext(StoreCtx);
+}
+
+async function healStale(handle: SQLiteDatabase, s: AppState): Promise<AppState> {
+  const active = s.activeShift;
+  if (!active) return s;
+  const start = new Date(active.start);
+  if (keyOf(start) === keyOf(new Date())) return s;
+
+  const dayStart = new Date(start);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(start);
+  dayEnd.setHours(23, 59, 0, 0);
+  const limit = closeHourOn(start, s.settings.closeHour);
+
+  const lastIncome = s.tx
+    .filter(
+      (t) =>
+        t.type === "in" &&
+        new Date(t.ts).getTime() >= dayStart.getTime() &&
+        new Date(t.ts).getTime() <= dayEnd.getTime()
+    )
+    .sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime())[0];
+
+  let end = lastIncome ? new Date(lastIncome.ts) : limit;
+  if (end < limit) end = limit;
+  if (end > dayEnd) end = dayEnd;
+
+  const hours = Math.max(0, (end.getTime() - start.getTime()) / 3_600_000);
+  if (hours < 1 / 60) {
+    await repo.saveActiveShift(handle, null);
+    return { ...s, activeShift: null };
+  }
+  const kmEnd = active.kmStart + Math.max(1, Math.round(hours * avgSpeed(s.shifts)));
+
+  const shift: Shift = {
+    id: uid(),
+    vehicleId: active.vehicleId,
+    start: active.start,
+    end: end.toISOString(),
+    kmStart: active.kmStart,
+    kmEnd,
+    estimated: true,
+    source: "close",
+    app: active.app ?? null,
+    updatedAt: nowIso(),
+  };
+
+  const vehicles = s.vehicles.map((v) =>
+    v.id === shift.vehicleId ? { ...v, km: Math.max(v.km, kmEnd), updatedAt: nowIso() } : v
+  );
+  const touched = vehicles.find((v) => v.id === shift.vehicleId);
+
+  await repo.saveShift(handle, shift);
+  await repo.saveActiveShift(handle, null);
+  if (touched) await repo.saveVehicle(handle, touched);
+
+  return { ...s, shifts: [shift, ...s.shifts], vehicles, activeShift: null };
+}

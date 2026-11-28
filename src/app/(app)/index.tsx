@@ -1,0 +1,492 @@
+import React, { useState } from "react";
+import { Pressable, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { Screen, PageHeader, Card, Row, Label, T, Bar, Stat, Btn } from "@/components/ui";
+import { ShiftCard } from "@/components/ShiftCard";
+import { TxSheet } from "@/components/TxSheet";
+import { VoiceSheet } from "@/components/VoiceSheet";
+import { TxRow } from "@/components/TxRow";
+import { PartsCard } from "@/components/PartsCard";
+import { useStore } from "@/lib/store";
+import { useTheme } from "@/lib/theme";
+import { dayStats, monthStats } from "@/lib/stats";
+import { clamp, keyOf, money, num } from "@/lib/format";
+import { installmentInfo } from "@/lib/reminders";
+import type { TxType } from "@/lib/types";
+
+function Quick({
+  icon,
+  title,
+  hint,
+  tint,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  hint: string;
+  tint: string;
+  onPress: () => void;
+}) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        backgroundColor: c.panel,
+        borderWidth: 1,
+        borderColor: c.line,
+        borderRadius: 18,
+        padding: 13,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        opacity: pressed ? 0.8 : 1,
+      })}
+    >
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 12,
+          backgroundColor: tint + "18",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Ionicons name={icon} size={17} color={tint} />
+      </View>
+      <View>
+        <T size={12.5} weight="semi">
+          {title}
+        </T>
+        <T size={9.5} color={c.muted}>
+          {hint}
+        </T>
+      </View>
+    </Pressable>
+  );
+}
+
+export default function Painel() {
+  const { state, vehicle } = useStore();
+  const { c } = useTheme();
+  const router = useRouter();
+  const [sheet, setSheet] = useState<TxType | null>(null);
+  const [voice, setVoice] = useState(false);
+
+  const day = dayStats(state);
+  const month = monthStats(state);
+  const personal = state.settings.mode === "pessoal";
+  const monthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+  const openBills = state.bills.filter((b) => b.paidMonth !== monthKey);
+  const openBillsTotal = openBills.reduce((a, b) => a + b.amount, 0);
+  const goal = state.settings.dailyGoal;
+  const pct = goal > 0 ? day.net / goal : 0;
+  const perHour = day.hours >= 0.25 ? day.net / day.hours : 0;
+  const perKm = day.km > 0 ? day.gross / day.km : 0;
+
+  // no modo pessoal não tem turno: os km vêm dos abastecimentos do mês
+  const fuelKmMonth = (() => {
+    const sorted = [...state.fuelLogs]
+      .filter((l) => l.odometer > 0)
+      .sort((a, b) => a.odometer - b.odometer);
+    let total = 0;
+    for (let i = 1; i < sorted.length; i++) {
+      if (!keyOf(sorted[i].ts).startsWith(monthKey)) continue;
+      const d = sorted[i].odometer - sorted[i - 1].odometer;
+      if (d > 0 && d <= 2000) total += d;
+    }
+    return total;
+  })();
+  const kmForMode = personal ? fuelKmMonth : month.km;
+  const monthCostKm = kmForMode > 0 ? month.exp / kmForMode : 0;
+  const monthFuel = state.tx
+    .filter((t) => t.type === "out" && t.tag === "Combustível" && keyOf(t.ts).startsWith(monthKey))
+    .reduce((a, t) => a + t.amount, 0);
+  const inst = installmentInfo(vehicle);
+  const instAlert =
+    inst && !inst.paidThisMonth && (inst.overdue || inst.dueToday || inst.days <= 5)
+      ? inst
+      : null;
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "bom dia" : hour < 18 ? "boa tarde" : "boa noite";
+  const dateLong = new Date().toLocaleDateString("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+  });
+
+  return (
+    <Screen>
+      <PageHeader
+        title={greeting}
+        subtitle={dateLong}
+        right={
+          <Row style={{ gap: 8 }}>
+            <Pressable
+              onPress={() => setVoice(true)}
+              style={({ pressed }) => ({
+                width: 42,
+                height: 42,
+                borderRadius: 21,
+                backgroundColor: c.accent,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: pressed ? 0.8 : 1,
+              })}
+            >
+              <Ionicons name="mic" size={20} color="#06130B" />
+            </Pressable>
+            <Pressable
+              onPress={() => router.push("/bot")}
+              style={({ pressed }) => ({
+                width: 42,
+                height: 42,
+                borderRadius: 21,
+                backgroundColor: c.panel,
+                borderWidth: 1,
+                borderColor: c.line,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: pressed ? 0.8 : 1,
+              })}
+            >
+              <Ionicons name="chatbubble-ellipses" size={18} color={c.accent} />
+            </Pressable>
+          </Row>
+        }
+      />
+
+      {personal ? (
+        <Card tone="accent" style={{ padding: 18 }}>
+          <Label>Gastei no mês</Label>
+          <T size={42} weight="displayHeavy" style={{ letterSpacing: -1.8, marginTop: 4 }}>
+            {money(month.exp)}
+          </T>
+          <T size={11.5} color={c.muted} style={{ marginTop: 2 }}>
+            {month.gross > 0 ? `${money(month.gross)} de entradas` : "sem entradas lançadas"}
+          </T>
+          <Row style={{ marginTop: 16 }}>
+            <View>
+              <Label>Km no mês</Label>
+              <T size={18} weight="displayBold" style={{ marginTop: 3 }}>
+                {num(kmForMode)}
+              </T>
+            </View>
+            <View style={{ alignItems: "flex-end" }}>
+              <Label>Contas em aberto</Label>
+              <T size={18} weight="displayBold" color={openBillsTotal > 0 ? c.amber : c.accent} style={{ marginTop: 3 }}>
+                {money(openBillsTotal)}
+              </T>
+            </View>
+          </Row>
+        </Card>
+      ) : (
+        <Card tone="accent" style={{ padding: 18 }}>
+          <Label>Sobrou hoje</Label>
+          <T
+            size={42}
+            weight="displayHeavy"
+            color={day.net < 0 ? c.red : c.text}
+            style={{ letterSpacing: -1.8, marginTop: 4 }}
+          >
+            {day.net < 0 ? "−" : ""}
+            {money(day.net)}
+          </T>
+          <T size={11.5} color={c.muted} style={{ marginTop: 2 }}>
+            {money(day.gross)} de ganhos · {money(day.exp)} de gastos
+          </T>
+
+          <View style={{ marginTop: 16, gap: 7 }}>
+            <Row>
+              <T size={10.5} weight="semi" color={c.muted}>
+                meta de {money(goal)}
+              </T>
+              <T size={10.5} weight="bold" color={pct >= 1 ? c.accent : c.muted}>
+                {Math.round(Math.max(0, pct) * 100)}%
+              </T>
+            </Row>
+            <Bar pct={clamp(pct, 0, 1)} />
+          </View>
+        </Card>
+      )}
+
+      <View
+        style={{
+          marginTop: 12,
+          borderRadius: 18,
+          borderWidth: 1,
+          borderColor: c.accent + "44",
+          backgroundColor: c.accent + "10",
+          padding: 13,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 11,
+        }}
+      >
+        <Pressable
+          onPress={() => router.push("/bot")}
+          style={({ pressed }) => ({
+            flex: 1,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 11,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <View
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: c.accent + "22",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="flash" size={18} color={c.accent} />
+          </View>
+          <View style={{ flex: 1, paddingRight: 4 }}>
+            <T size={13} weight="semi">
+              piloto
+            </T>
+            <T size={10.5} color={c.muted} style={{ marginTop: 2 }} numberOfLines={1}>
+              {personal ? "fala ou escreve: “gastei 80 de luz”" : "fala ou escreve: “ganhei 25 no ifood”"}
+            </T>
+          </View>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push({ pathname: "/bot", params: { fala: "1" } })}
+          hitSlop={6}
+          style={({ pressed }) => ({
+            width: 38,
+            height: 38,
+            borderRadius: 19,
+            backgroundColor: c.accent,
+            alignItems: "center",
+            justifyContent: "center",
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <Ionicons name="mic" size={18} color="#06130B" />
+        </Pressable>
+      </View>
+
+      {!personal ? (
+        <View style={{ marginTop: 12 }}>
+          <ShiftCard />
+        </View>
+      ) : null}
+
+      <Row style={{ gap: 10, marginTop: 12 }}>
+        {personal ? (
+          <>
+            <Quick
+              icon="water"
+              title="Abastecer"
+              hint="litros e km"
+              tint={c.amber}
+              onPress={() => router.push("/abastecer")}
+            />
+            <Quick
+              icon="receipt"
+              title="Contas"
+              hint="aluguel, água, luz"
+              tint={c.blue}
+              onPress={() => router.push("/contas")}
+            />
+          </>
+        ) : (
+          <>
+            <Quick
+              icon="arrow-down"
+              title="Ganhei"
+              hint="lançar corrida"
+              tint={c.accent}
+              onPress={() => setSheet("in")}
+            />
+            <Quick
+              icon="arrow-up"
+              title="Gastei"
+              hint="lançar gasto"
+              tint={c.red}
+              onPress={() => setSheet("out")}
+            />
+          </>
+        )}
+      </Row>
+
+      {personal ? (
+        <Row style={{ gap: 10, marginTop: 10 }}>
+          <Quick
+            icon="arrow-up"
+            title="Gastei"
+            hint="lançar gasto"
+            tint={c.red}
+            onPress={() => setSheet("out")}
+          />
+          <Quick
+            icon="location"
+            title="Perto"
+            hint="oficina e posto"
+            tint={c.violet}
+            onPress={() => router.push("/perto")}
+          />
+        </Row>
+      ) : null}
+
+      {personal ? (
+        <>
+          <Row style={{ gap: 9, marginTop: 12 }}>
+            <Stat k="Km no mês" v={num(kmForMode)} />
+            <Stat k="Gasto/km" v={monthCostKm > 0 ? money(monthCostKm) : "—"} />
+          </Row>
+          <Row style={{ gap: 9, marginTop: 9 }}>
+            <Stat k="Contas abertas" v={`${openBills.length}`} tone={openBills.length > 0 ? "amber" : "green"} />
+            <Stat k="Combustível" v={money(monthFuel)} />
+          </Row>
+        </>
+      ) : (
+        <>
+          <Row style={{ gap: 9, marginTop: 12 }}>
+            <Stat k="Horas" v={`${day.hours.toFixed(1)}h`} />
+            <Stat k="Km" v={num(day.km)} />
+          </Row>
+          <Row style={{ gap: 9, marginTop: 9 }}>
+            <Stat k="Sobra/hora" v={day.hours >= 0.25 ? money(perHour) : "—"} tone={perHour < 0 ? "red" : "green"} />
+            <Stat k="Ganho/km" v={day.km > 0 ? money(perKm) : "—"} />
+          </Row>
+        </>
+      )}
+
+      <Card style={{ marginTop: 12 }}>
+        <Label>Atalhos rápidos</Label>
+        <Row style={{ gap: 8, marginTop: 10, flexWrap: "wrap", justifyContent: "flex-start" }}>
+          <Btn title="Contas" icon="receipt-outline" small variant="ghost" onPress={() => router.push("/contas")} />
+          <Btn title="Combustível" icon="water-outline" small variant="ghost" onPress={() => router.push("/combustivel")} />
+          <Btn title="Perto de mim" icon="location-outline" small variant="ghost" onPress={() => router.push("/perto")} />
+          <Btn title="Ajustes" icon="settings-outline" small variant="ghost" onPress={() => router.push("/config")} />
+        </Row>
+      </Card>
+
+      {openBillsTotal > 0 ? (
+        <Pressable
+          onPress={() => router.push("/contas")}
+          style={({ pressed }) => ({
+            marginTop: 12,
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: c.blue + "55",
+            backgroundColor: c.blue + "10",
+            padding: 13,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <Row>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 11,
+                  backgroundColor: c.blue + "18",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Ionicons name="receipt-outline" size={17} color={c.blue} />
+              </View>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <T size={12.5} weight="semi">
+                  {openBills.length} conta{openBills.length > 1 ? "s" : ""} em aberto
+                </T>
+                <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
+                  {money(openBillsTotal)} pra pagar neste mês
+                </T>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={c.muted2} />
+          </Row>
+        </Pressable>
+      ) : null}
+
+      {instAlert ? (
+        <Pressable
+          onPress={() => router.push("/moto")}
+          style={({ pressed }) => ({
+            marginTop: 12,
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: (instAlert.overdue ? c.red : c.amber) + "55",
+            backgroundColor: (instAlert.overdue ? c.red : c.amber) + "10",
+            padding: 13,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <Row>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 11,
+                  backgroundColor: (instAlert.overdue ? c.red : c.amber) + "18",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Ionicons
+                  name="calendar-outline"
+                  size={17}
+                  color={instAlert.overdue ? c.red : c.amber}
+                />
+              </View>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <T size={12.5} weight="semi">
+                  {instAlert.overdue
+                    ? "parcela da moto atrasada"
+                    : instAlert.dueToday
+                    ? "parcela da moto vence hoje"
+                    : `parcela da moto em ${instAlert.days} dia${instAlert.days > 1 ? "s" : ""}`}
+                </T>
+                <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
+                  {money(instAlert.amount)} · {instAlert.paid} de {instAlert.total} pagas
+                </T>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={c.muted2} />
+          </Row>
+        </Pressable>
+      ) : null}
+
+      <View style={{ marginTop: 12 }}>
+        <PartsCard limit={2} onlyUrgent showLinks={false} onSeeAll={() => router.push("/moto")} />
+      </View>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row style={{ marginBottom: 2 }}>
+          <Label>Últimos lançamentos</Label>
+          <Pressable onPress={() => router.push("/grana")} hitSlop={8}>
+            <T size={10.5} weight="semi" color={c.accent}>
+              ver tudo
+            </T>
+          </Pressable>
+        </Row>
+        {state.tx.slice(0, 5).map((t, i, arr) => (
+          <TxRow key={t.id} tx={t} last={i === arr.length - 1} />
+        ))}
+        {state.tx.length === 0 ? (
+          <T size={11.5} color={c.muted} style={{ marginTop: 10 }}>
+            nenhum lançamento ainda. começa pelo botão “{personal ? "Gastei" : "Ganhei"}”.
+          </T>
+        ) : null}
+      </Card>
+
+      {sheet ? <TxSheet visible type={sheet} onClose={() => setSheet(null)} /> : null}
+      {voice ? <VoiceSheet visible onClose={() => setVoice(false)} /> : null}
+    </Screen>
+  );
+}

@@ -1,0 +1,541 @@
+import { money } from "./format";
+import { dayStats } from "./stats";
+import { installmentInfo } from "./reminders";
+import { partState } from "./parts";
+import { parseSpoken } from "./voice";
+import { fuelStats } from "./fuel";
+import type { AppState, FuelLog, ProfileMode, Shift, TxType, Vehicle } from "./types";
+
+const DAY = 86_400_000;
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const brl = (n: number) => (n < 0 ? "−" : "") + money(n);
+
+const slug = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** primeiro número da frase, aceitando "45.300" e "200,5" */
+function numberIn(t: string): number | null {
+  const m = t.match(/(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)/);
+  if (!m) return null;
+  const v = parseFloat(m[1].replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(v) ? v : null;
+}
+
+type Period = { from: number; to: number; label: string };
+
+function periodOf(t: string): Period {
+  const now = new Date();
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  if (/ontem/.test(t)) {
+    return { from: today.getTime() - DAY, to: today.getTime() - 1, label: "ontem" };
+  }
+  if (/semana|7 dias|sete dias|ultimos dias/.test(t)) {
+    return { from: today.getTime() - 6 * DAY, to: Date.now(), label: "nos últimos 7 dias" };
+  }
+  if (/\bmes\b|30 dias|esse mes|este mes/.test(t)) {
+    return {
+      from: new Date(now.getFullYear(), now.getMonth(), 1).getTime(),
+      to: Date.now(),
+      label: "este mês",
+    };
+  }
+  if (/total|tudo|sempre|desde o comeco/.test(t)) {
+    return { from: 0, to: Date.now(), label: "no total" };
+  }
+  return { from: today.getTime(), to: Date.now(), label: "hoje" };
+}
+
+function tagIn(t: string): string | null {
+  if (/gasolina|combustivel|alcool|etanol|posto|abastec/.test(t)) return "Combustível";
+  if (/comida|almoco|lanche|janta|jantar|marmita|padaria|refeicao|agua/.test(t))
+    return "Alimentação";
+  if (/mecanic|manutencao|peca|pneu|freio|revisao|oleo/.test(t)) return "Manutenção";
+  if (/aluguel/.test(t)) return "Aluguel";
+  if (/internet|celular|chip|plano/.test(t)) return "Internet";
+  if (/parcela|financiamento|prestacao/.test(t)) return "Parcela";
+  return null;
+}
+
+function sumTx(state: AppState, p: Period, type?: TxType, tag?: string | null) {
+  return state.tx
+    .filter((t) => {
+      const ts = new Date(t.ts).getTime();
+      if (ts < p.from || ts > p.to) return false;
+      if (type && t.type !== type) return false;
+      if (tag && t.tag !== tag) return false;
+      return true;
+    })
+    .reduce((a, t) => a + t.amount, 0);
+}
+
+function topTags(state: AppState, p: Period) {
+  const map = new Map<string, number>();
+  state.tx
+    .filter((t) => {
+      const ts = new Date(t.ts).getTime();
+      return t.type === "in" && ts >= p.from && ts <= p.to;
+    })
+    .forEach((t) => map.set(t.tag, (map.get(t.tag) ?? 0) + t.amount));
+  return [...map.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+export type AssistantCtx = {
+  state: AppState;
+  vehicle: Vehicle;
+  addTx: (input: { type: TxType; amount: number; tag: string; note?: string }) => { autoStarted: boolean };
+  removeTx: (id: string) => void;
+  beginShift: () => boolean;
+  stopShift: () => Promise<Shift | null>;
+  replacePart: (id: string) => void;
+  updateVehicle: (patch: Partial<Vehicle>) => void;
+  addFuelLog?: (input: {
+    amount: number;
+    liters: number;
+    odometer: number;
+    full: boolean;
+    fuel: "gas" | "alc";
+    note?: string;
+  }) => FuelLog;
+  setMode?: (mode: ProfileMode) => void;
+};
+
+export type AssistantReply = {
+  text: string;
+  tone?: "ok" | "info" | "alert";
+  undo?: string;
+  /** atalhos pra abrir direto no navegador/app */
+  links?: { label: string; url: string }[];
+  /** rota interna pra abrir sozinho */
+  route?: string;
+};
+
+const HELP = [
+  "eu entendo frases curtas e compridas. exemplos:",
+  "• “ganhei 25 no ifood”",
+  "• “gastei 50 de gasolina”",
+  "• “abasteci 20 litros, 150 reais, odômetro 45200”",
+  "• “rodei 200 km hoje”",
+  "• “quanto gastei essa semana?”",
+  "• “quanto falta pra meta?”",
+  "• “qual minha média de combustível?”",
+  "• “quanto tenho de contas em aberto?”",
+  "• “procura pra mim acessórios da minha moto no Mercado Livre e na Shopee”",
+  "• “abre as contas” / “iniciar turno” / “encerrar turno”",
+  "• “como estão as peças?” / “quando vence a parcela?”",
+].join("\n");
+
+export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantReply> {
+  const raw = input.trim();
+  const t = norm(raw);
+  const { state, vehicle } = ctx;
+  const today = dayStats(state);
+
+  if (!t) return { text: "fala ou escreve o que você quer." };
+
+  // ---------- desfazer ----------
+  if (/^(desfaz|desfazer|apaga o ultimo|apagar o ultimo|remove o ultimo|exclui o ultimo)/.test(t)) {
+    const last = state.tx[0];
+    if (!last) return { text: "não tem lançamento pra desfazer.", tone: "info" };
+    ctx.removeTx(last.id);
+    return {
+      text: `apaguei o último: ${last.tag} ${brl(last.amount)}.`,
+      tone: "ok",
+    };
+  }
+
+  // ---------- turno ----------
+  if (/(iniciar|comecar|comecei|abrir|abre|bora|inicia)\b.*turno|^turno$|^comecar$/.test(t)) {
+    if (state.activeShift) return { text: "já tem um turno rodando.", tone: "info" };
+    const ok = ctx.beginShift();
+    return ok
+      ? { text: "turno iniciado. bom corre." , tone: "ok" }
+      : { text: "não consegui iniciar o turno agora.", tone: "alert" };
+  }
+  if (/(encerrar|encerra|fechar|fecha|parar|para|parei)\b.*turno|^encerrar$/.test(t)) {
+    if (!state.activeShift) return { text: "nenhum turno em andamento.", tone: "info" };
+    const shift = await ctx.stopShift();
+    const next = shift
+      ? { ...state, shifts: [shift, ...state.shifts], activeShift: null }
+      : state;
+    const now = dayStats(next);
+    return {
+      text: shift
+        ? `turno fechado. hoje: ${brl(now.net)} de sobra em ${now.hours.toFixed(1)}h.`
+        : "turno encerrado. foi rápido demais pra registrar — não conta como turno.",
+      tone: "ok",
+    };
+  }
+
+  // ---------- abrir uma tela ----------
+  const wantsNav =
+    /^(abre|abrir|vai|vai para|entra|entrar|mostra|mostrar|leva|quero ver)\b/.test(t) &&
+    !/(quanto|quantos|qual|quais)/.test(t);
+  if (wantsNav) {
+    const routes: { re: RegExp; route: string; label: string }[] = [
+      { re: /abastec/, route: "/abastecer", label: "o abastecimento" },
+      { re: /combustivel|media|consumo/, route: "/combustivel", label: "o histórico de combustível" },
+      { re: /contas|aluguel|agua|luz|vencimento/, route: "/contas", label: "as contas fixas" },
+      { re: /config|ajuste|tema|letra/, route: "/config", label: "as configurações" },
+      { re: /perto|oficina|borracharia|mapa|posto/, route: "/perto", label: "o perto de mim" },
+      { re: /peca|oleo|parcela|financiamento/, route: "/moto", label: "a moto" },
+      { re: /grana|gasto|lancamento|extrato/, route: "/grana", label: "a grana" },
+      { re: /turno/, route: "/turnos", label: "os turnos" },
+    ];
+    const hit = routes.find((r) => r.re.test(t));
+    if (hit) return { text: `abrindo ${hit.label}.`, tone: "ok", route: hit.route };
+  }
+
+  // ---------- procurar peça/acessório ----------
+  const wantsShop =
+    /(mercado ?livre|mercadolivre|shopee|pesquis|procur|buscar|comprar|achar|encontrar)/.test(t) &&
+    /(moto|peca|acessor|capacete|pneu|oleo|relacao|freio|bateria|farol|bau|suporte|celular|pezinho|escapamento)/.test(
+      t
+    );
+  if (wantsShop) {
+    const cleaned = t
+      .replace(/\b(da|de|para|pra)\s+(minha|a minha)\s+moto\b/g, " ")
+      .replace(/\b(minha moto|minha motinha)\b/g, " ")
+      .replace(
+        /\b(por favor|pra mim|para mim|procura|procurar|pesquisa|pesquisar|busca|buscar|comprar|achar|encontrar|na plataforma|plataforma|no site|mercado livre|mercadolivre|shopee|no|na|em|quero|um|uma|uns|umas)\b/g,
+        " "
+      )
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/\s+\be\b\s*$/i, " ")
+      .trim();
+    const base = cleaned || "acessorios moto";
+    const model = vehicle.model?.trim() ?? "";
+    const query =
+      model && !base.includes(model.toLowerCase())
+        ? `${base} ${model}`.replace(/\s+/g, " ").trim()
+        : base;
+    const ml = "https://lista.mercadolivre.com.br/" + slug(query);
+    const shopee = "https://shopee.com.br/search?keyword=" + encodeURIComponent(query);
+    return {
+      text: `achei estes atalhos pra “${query}”. toca num deles pra abrir a busca:`,
+      tone: "info",
+      links: [
+        { label: "Mercado Livre", url: ml },
+        { label: "Shopee", url: shopee },
+      ],
+    };
+  }
+
+  // ---------- odômetro / km rodados ----------
+  if (
+    !/(quanto|quantos|qual|quais)/.test(t) &&
+    !/(ganhei|recebi|gastei|paguei|abasteci|comprei)/.test(t) &&
+    (/(odometro|painel|marcando)/.test(t) || /(rodei|percorri|andei|trip|tripe)/.test(t))
+  ) {
+    const n = numberIn(t);
+    if (n && n > 0) {
+      const isDistance = /(rodei|percorri|andei|trip|tripe)/.test(t) && !/(odometro|painel)/.test(t);
+      const km = isDistance ? Math.round(vehicle.km + n) : Math.round(n);
+      ctx.updateVehicle({ km });
+      return {
+        text: isDistance
+          ? `anotei ${Math.round(n)} km rodados. odômetro agora em ${km.toLocaleString("pt-BR")} km.`
+          : `odômetro atualizado pra ${km.toLocaleString("pt-BR")} km.`,
+        tone: "ok",
+      };
+    }
+  }
+
+  // ---------- trocar de modo ----------
+  if (/(modo|perfil)/.test(t) && /(pessoal|entregador)/.test(t)) {
+    const next: ProfileMode = /pessoal|so cuido|nao sou entregador/.test(t)
+      ? "pessoal"
+      : "entregador";
+    ctx.setMode?.(next);
+    return {
+      text:
+        next === "pessoal"
+          ? "pronto, modo pessoal: agora o painel foca em gastos, contas e manutenção."
+          : "pronto, modo entregador: turnos, ganhos e meta voltam pro painel.",
+      tone: "ok",
+    };
+  }
+
+  // ---------- contas fixas ----------
+  if (/(contas|aluguel|agua|luz|internet)/.test(t) && /(quanto|qual|quais|falta|aberto|pagar|venc|tem)/.test(t)) {
+    const month = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+    const open = state.bills.filter((b) => b.paidMonth !== month);
+    if (state.bills.length === 0) {
+      return {
+        text: "você ainda não cadastrou contas fixas. dá pra adicionar aluguel, água e luz em Contas.",
+        tone: "info",
+        route: "/contas",
+      };
+    }
+    if (open.length === 0) return { text: "todas as contas do mês já estão pagas. alívio.", tone: "ok" };
+    const total = open.reduce((a, b) => a + b.amount, 0);
+    return {
+      text:
+        `contas em aberto neste mês: ${money(total)}.\n` +
+        open
+          .slice(0, 5)
+          .map((b) => `• ${b.name}: ${money(b.amount)} (dia ${b.dueDay})`)
+          .join("\n"),
+      tone: "info",
+      route: "/contas",
+    };
+  }
+
+  // ---------- média de combustível ----------
+  if (/(media|consumo|km por litro|km\/l)/.test(t)) {
+    const fuel = vehicle.fuelType === "alc" ? "alc" : "gas";
+    const st = fuelStats(state.fuelLogs, fuel);
+    const any = fuelStats(state.fuelLogs);
+    if (any.samples === 0) {
+      return {
+        text: "ainda não tenho dois abastecimentos pra calcular a média. lança litros e odômetro no próximo.",
+        tone: "info",
+        route: "/abastecer",
+      };
+    }
+    const use = st.samples > 0 ? st : any;
+    return {
+      text: `sua média é ${use.avgKmL.toFixed(1).replace(".", ",")} km/l, com ${use.samples} abastecimento${
+        use.samples > 1 ? "s" : ""
+      } e custo de ${money(use.costPerKm)} por km.`,
+      tone: "ok",
+      route: "/combustivel",
+    };
+  }
+
+  // ---------- registrar ----------
+  const isQuery =
+    /^(quanto|qual|quais|me diz|me fala|como|onde|quando|tem|mostra)\b/.test(t) ||
+    /\b(quanto|qual|quais)\b/.test(t);
+  const isAdd =
+    /\b(ganhei|recebi|entrou|gastei|paguei|abasteci|abastecimento|comprei|botei|coloquei|saiu|fiz)\b/.test(
+      t
+    ) && !isQuery;
+
+  if (!isQuery && isAdd) {
+    const p = parseSpoken(raw);
+    if (!p) {
+      return {
+        text: "entendi que você quer lançar, mas não achei o valor. tenta “gastei 50 de gasolina”.",
+        tone: "alert",
+      };
+    }
+    // "Outros" é o padrão quando não reconhece a categoria: tenta pelo texto
+    const tag = p.tag === "Outros" ? tagIn(t) ?? p.tag : p.tag;
+    const detalhes: string[] = [];
+    let note = p.raw;
+    if (tag === "Combustível" && p.liters && p.liters > 0) {
+      note = `${p.liters} L`;
+      detalhes.push(`${p.liters} L`);
+    }
+    const res = ctx.addTx({ type: p.type, amount: p.amount, tag, note });
+    const odo = p.odometer ?? (p.distance ? vehicle.km + p.distance : 0);
+    if (tag === "Combustível" && p.liters && p.liters > 0 && odo > 0) {
+      const fuel = vehicle.fuelType === "alc" ? "alc" : "gas";
+      ctx.addFuelLog?.({
+        amount: p.amount,
+        liters: p.liters,
+        odometer: odo,
+        full: true,
+        fuel,
+        note: p.raw,
+      });
+      if (odo > vehicle.km) {
+        const km = Math.round(odo);
+        ctx.updateVehicle({ km });
+        detalhes.push(`km agora ${km.toLocaleString("pt-BR")}`);
+      }
+    } else if (p.distance && p.distance > 0) {
+      const km = Math.round(vehicle.km + p.distance);
+      ctx.updateVehicle({ km });
+      detalhes.push(`odômetro agora ${km.toLocaleString("pt-BR")} km`);
+    } else if (p.odometer && p.odometer > vehicle.km) {
+      const km = Math.round(p.odometer);
+      ctx.updateVehicle({ km });
+      detalhes.push(`km agora ${km.toLocaleString("pt-BR")}`);
+    }
+    const now = dayStats(state);
+    const sinal = p.type === "in" ? "+" : "−";
+    return {
+      text:
+        `anotei: ${tag} ${sinal}${money(p.amount)}` +
+        (detalhes.length > 0 ? ` (${detalhes.join(" · ")})` : "") +
+        "." +
+        (res.autoStarted ? " turno iniciado junto." : "") +
+        ` hoje você está ${brl(now.net + (p.type === "in" ? p.amount : -p.amount))}.`,
+      tone: "ok",
+      undo: "ok",
+    };
+  }
+
+  // ---------- consultas ----------
+  const p = periodOf(t);
+  const tag = tagIn(t);
+
+  if (/meta/.test(t)) {
+    const goal = state.settings.dailyGoal;
+    const falta = Math.max(0, goal - today.net);
+    if (goal <= 0) return { text: "você ainda não definiu uma meta diária.", tone: "info" };
+    return {
+      text:
+        falta <= 0
+          ? `meta batida: ${brl(today.net)} de ${brl(goal)}. sobrou ${brl(today.net - goal)}.`
+          : `faltam ${brl(falta)} pra meta de ${brl(goal)}. você está em ${Math.round(
+              (today.net / goal) * 100
+            )}%.`,
+      tone: falta <= 0 ? "ok" : "info",
+    };
+  }
+
+  if (/(por hora|a hora|hora)/.test(t) && /(ganho|sobra|rend|faz)/.test(t)) {
+    if (today.hours < 0.25) return { text: "ainda não tenho horas suficientes hoje.", tone: "info" };
+    return {
+      text: `sua sobra por hora hoje é ${brl(today.net / today.hours)} (${today.hours.toFixed(
+        1
+      )}h rodadas).`,
+      tone: "info",
+    };
+  }
+
+  if (/(por km|ganho.?km|km rende)/.test(t)) {
+    if (today.km <= 0) return { text: "ainda não tenho km registrados hoje.", tone: "info" };
+    return {
+      text: `seu ganho por km hoje é ${brl(today.gross / today.km)} (${today.km} km).`,
+      tone: "info",
+    };
+  }
+
+  if (/(quantos? km|km rodei|rodei|odometro)/.test(t)) {
+    return {
+      text:
+        today.km > 0
+          ? `hoje você rodou ${today.km} km em ${today.hours.toFixed(1)}h.`
+          : `seu odômetro está em ${vehicle.km.toLocaleString("pt-BR")} km. hoje ainda não tem turno fechado.`,
+      tone: "info",
+    };
+  }
+
+  if (/(peca|pecas|revisao|oleo|pneu|freio|corrente)/.test(t) && !/gastei|paguei/.test(t)) {
+    const parts = state.parts.filter((x) => x.vehicleId === vehicle.id);
+    if (parts.length === 0) {
+      return {
+        text: "você ainda não acompanha nenhuma peça. vai em Moto → adicionar peça e escolhe na lista.",
+        tone: "info",
+      };
+    }
+    const alerts = parts
+      .map((x) => ({ x, st: partState(x, vehicle.km) }))
+      .filter((y) => y.st.status !== "ok")
+      .sort((a, b) => b.st.pct - a.st.pct);
+
+    const querTrocar = /troquei|trocar|troquei o|marca/.test(t);
+    if (querTrocar) {
+      const alvo =
+        alerts.find((y) => /oleo/.test(t) && /oleo/.test(norm(y.x.name))) ??
+        alerts.find((y) => norm(y.x.name).split(" ").some((w) => t.includes(w) && w.length > 4));
+      if (alvo) {
+        ctx.replacePart(alvo.x.id);
+        return { text: `marquei “${alvo.x.name}” como trocada em ${vehicle.km} km.`, tone: "ok" };
+      }
+    }
+
+    if (alerts.length === 0) {
+      return { text: "tudo em dia nas peças. nenhuma perto da troca.", tone: "ok" };
+    }
+    return {
+      text:
+        "peças pedindo atenção:\n" +
+        alerts
+          .slice(0, 4)
+          .map(
+            (y) =>
+              `• ${y.x.name}: ${
+                y.st.status === "late"
+                  ? `atrasada há ${Math.abs(y.st.remaining).toLocaleString("pt-BR")} km`
+                  : `faltam ${y.st.remaining.toLocaleString("pt-BR")} km`
+              }`
+          )
+          .join("\n"),
+      tone: "alert",
+    };
+  }
+
+  if (/(parcela|financiamento|prestacao|vence|vencimento)/.test(t)) {
+    const inst = installmentInfo(vehicle);
+    if (!inst) return { text: "não tem parcela configurada pra essa moto.", tone: "info" };
+    return {
+      text: inst.paidThisMonth
+        ? `parcela deste mês já paga. ${inst.paid} de ${inst.total} pagas, faltam ${inst.remaining}.`
+        : inst.overdue
+        ? `parcela de ${money(inst.amount)} está atrasada (vencia dia ${inst.due.getDate()}).`
+        : `parcela de ${money(inst.amount)} vence dia ${inst.due.getDate()} (${inst.days} dia${
+            inst.days === 1 ? "" : "s"
+          }). ${inst.paid} de ${inst.total} pagas.`,
+      tone: inst.overdue ? "alert" : "info",
+    };
+  }
+
+  if (/(onde|qual app|quem rendeu|rende mais)/.test(t)) {
+    const top = topTags(state, p);
+    if (top.length === 0) return { text: `nenhum ganho ${p.label}.`, tone: "info" };
+    return {
+      text: `${p.label} rendeu mais:\n` + top.slice(0, 3).map(([n, v]) => `• ${n}: ${money(v)}`).join("\n"),
+      tone: "info",
+    };
+  }
+
+  if (/(gastei|gasto|gastos|saiu)/.test(t)) {
+    const v = sumTx(state, p, "out", tag);
+    const alvo = tag ? ` de ${tag.toLowerCase()}` : "";
+    return {
+      text:
+        v > 0
+          ? `você gastou ${money(v)}${alvo} ${p.label}.`
+          : `nenhum gasto${alvo} ${p.label}.`,
+      tone: "info",
+    };
+  }
+
+  if (/(ganhei|ganho|ganhos|entrou|fiz|recebi)/.test(t)) {
+    const v = sumTx(state, p, "in", tag);
+    return {
+      text:
+        v > 0
+          ? `você ganhou ${money(v)} ${p.label}.`
+          : `nenhum ganho ${p.label}.`,
+      tone: "info",
+    };
+  }
+
+  if (/(sobrou|sobra|tenho|ficou|lucro|deu no total|total)/.test(t)) {
+    const inc = sumTx(state, p, "in");
+    const exp = sumTx(state, p, "out");
+    return {
+      text: `${p.label}: ${money(inc)} de ganhos − ${money(exp)} de gastos = ${brl(inc - exp)}.`,
+      tone: inc - exp >= 0 ? "ok" : "alert",
+    };
+  }
+
+  if (/^(oi|ola|opa|eai|e ai|bom dia|boa tarde|boa noite)\b/.test(t)) {
+    return {
+      text: `oi! hoje você está ${brl(today.net)}. quer lançar algo ou saber de alguma coisa?`,
+      tone: "info",
+    };
+  }
+
+  return { text: HELP, tone: "info" };
+}

@@ -1,0 +1,173 @@
+export type TxType = "in" | "out";
+
+export type Tx = {
+  id: string;
+  type: TxType;
+  amount: number;
+  tag: string;
+  ts: string;
+  note?: string | null;
+  updatedAt?: string;
+};
+
+export type ShiftSource = "manual" | "app" | "income" | "close" | "manual_day";
+
+export type Shift = {
+  id: string;
+  vehicleId: string;
+  start: string;
+  end: string;
+  kmStart: number;
+  kmEnd: number;
+  estimated?: boolean;
+  source?: ShiftSource;
+  app?: string | null;
+  updatedAt?: string;
+};
+
+export type ActiveShift = {
+  start: string;
+  kmStart: number;
+  vehicleId: string;
+  source: ShiftSource;
+  app?: string | null;
+};
+
+export type Vehicle = {
+  id: string;
+  alias: string;
+  model: string;
+  year: number;
+  km: number;
+  fuelType: "flex" | "gas" | "alc";
+  gasPrice: number;
+  gasKm: number;
+  alcPrice: number;
+  alcKm: number;
+  oilLastKm: number;
+  oilInterval: number;
+  installmentAmount: number;
+  installmentTotal: number;
+  installmentPaid: number;
+  installmentDay: number;
+  installmentLastPaid?: string | null;
+  updatedAt?: string;
+};
+
+export type ProfileMode = "entregador" | "pessoal";
+
+export type WakePhrase = "chefe" | "corre" | "patrao";
+
+export type Settings = {
+  autoApp: boolean;
+  watchApps: string[];
+  autoClose: boolean;
+  closeHour: string;
+  autoShift: boolean;
+  dailyGoal: number;
+  /** entregador = vive de corrida; pessoal = só cuida da moto no mês */
+  mode: ProfileMode;
+  /** já passou pelo tutorial de boas-vindas */
+  onboarded: boolean;
+  /** escuta contínua "fala aí, chefe" */
+  wakeWord: boolean;
+  wakePhrase: WakePhrase;
+  /** letras maiores pra quem tem dificuldade de ler */
+  largeText: boolean;
+};
+
+export type Bill = {
+  id: string;
+  name: string;
+  amount: number;
+  dueDay: number;
+  /** mês em que foi paga, formato AAAA-MM */
+  paidMonth?: string | null;
+  /** lançamento criado quando marcou como paga */
+  txId?: string | null;
+  updatedAt?: string;
+};
+
+export type FuelLog = {
+  id: string;
+  ts: string;
+  amount: number;
+  liters: number;
+  odometer: number;
+  /** tanque cheio? só pares de tanque cheio entram na média */
+  full: boolean;
+  fuel: "gas" | "alc";
+  note?: string | null;
+  updatedAt?: string;
+};
+
+export type Part = {
+  id: string;
+  vehicleId: string;
+  key: string;
+  name: string;
+  category: string;
+  intervalKm: number;
+  lastKm: number;
+  brand?: string | null;
+  model?: string | null;
+  updatedAt?: string;
+};
+
+export type AppState = {
+  vehicles: Vehicle[];
+  activeVehicle: string;
+  tx: Tx[];
+  shifts: Shift[];
+  parts: Part[];
+  bills: Bill[];
+  fuelLogs: FuelLog[];
+  activeShift: ActiveShift | null;
+  settings: Settings;
+};
+
+export const PLATFORMS = [
+  { name: "iFood", color: "#EA1D2C" },
+  { name: "99Food", color: "#FFC400" },
+  { name: "Keeta", color: "#FFD100" },
+  { name: "Uber", color: "#E8E8E8" },
+  { name: "Rappi", color: "#FF441F" },
+  { name: "Loggi", color: "#00B2FF" },
+  { name: "Particular", color: "#3DFF8B" },
+  { name: "Gorjeta", color: "#B388FF" },
+];
+
+export const EXPENSES = [
+  { name: "Combustível", color: "#FFB020" },
+  { name: "Manutenção", color: "#FF6B6B" },
+  { name: "Alimentação", color: "#B388FF" },
+  { name: "Contas", color: "#7FB2FF" },
+  { name: "Outros", color: "#7E9186" },
+];
+
+export const WATCH_APPS = ["iFood", "99Food", "Keeta", "Uber", "Rappi", "Loggi"];
+
+export const DEFAULT_SETTINGS: Settings = {
+  autoApp: true,
+  watchApps: [...WATCH_APPS],
+  autoClose: true,
+  closeHour: "23:00",
+  autoShift: true,
+  dailyGoal: 200,
+  mode: "entregador",
+  onboarded: false,
+  wakeWord: false,
+  wakePhrase: "chefe",
+  largeText: false,
+};
+
+export const WAKE_PHRASES: { id: WakePhrase; label: string; spoken: string }[] = [
+  { id: "chefe", label: "Fala aí, chefe", spoken: "fala ai chefe" },
+  { id: "corre", label: "Oi, corre", spoken: "oi corre" },
+  { id: "patrao", label: "E aí, patrão", spoken: "e ai patrao" },
+];
+
+export const platformColor = (name: string) =>
+  [...PLATFORMS, ...EXPENSES].find((p) => p.name === name)?.color ?? "#7E9186";
+
+export const isIncomeTag = (tag: string) => PLATFORMS.some((p) => p.name === tag);

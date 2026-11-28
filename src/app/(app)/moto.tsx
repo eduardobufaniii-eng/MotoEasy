@@ -1,0 +1,933 @@
+import React, { useMemo, useState } from "react";
+import { Alert, Pressable, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  PageHeader,
+  Screen,
+  Card,
+  Row,
+  Label,
+  T,
+  Bar,
+  Btn,
+  Field,
+  Sheet,
+  Badge,
+  Divider,
+  Empty,
+  Chip,
+} from "@/components/ui";
+import { PartsCard } from "@/components/PartsCard";
+import { useStore } from "@/lib/store";
+import { useTheme } from "@/lib/theme";
+import { oilProgress } from "@/lib/stats";
+import { money, num, parseAmount } from "@/lib/format";
+import { MOTO_MODELS, PART_CATALOG, motoModelInfo, type PartDef } from "@/lib/parts";
+import { installmentInfo } from "@/lib/reminders";
+import { useToast } from "@/components/Toast";
+import { fuelStats } from "@/lib/fuel";
+
+function FuelOption({
+  title,
+  price,
+  km,
+  cost,
+  best,
+}: {
+  title: string;
+  price: number;
+  km: number;
+  cost: number;
+  best: boolean;
+}) {
+  const { c } = useTheme();
+  return (
+    <View
+      style={{
+        flex: 1,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: best ? c.accent + "55" : c.line,
+        backgroundColor: best ? c.accent + "0F" : c.panel2,
+        padding: 12,
+      }}
+    >
+      <Row>
+        <T size={11} weight="semi" color={best ? c.accent : c.muted}>
+          {title}
+        </T>
+        {best ? <Ionicons name="checkmark-circle" size={14} color={c.accent} /> : null}
+      </Row>
+      <T size={19} weight="displayBold" style={{ marginTop: 4 }}>
+        {money(cost)}
+      </T>
+      <T size={9.5} color={c.muted2}>
+        por km · {money(price)} · {km} km/l
+      </T>
+    </View>
+  );
+}
+
+type VForm = {
+  alias: string;
+  model: string;
+  year: string;
+  km: string;
+  fuelType: "flex" | "gas" | "alc";
+  gasPrice: string;
+  gasKm: string;
+  alcPrice: string;
+  alcKm: string;
+  oilLastKm: string;
+  oilInterval: string;
+};
+
+function VehicleFields({
+  form,
+  setForm,
+}: {
+  form: VForm;
+  setForm: (f: VForm) => void;
+}) {
+  const { c } = useTheme();
+  return (
+    <View style={{ gap: 13 }}>
+      <Field
+        label="Apelido"
+        value={form.alias}
+        onChangeText={(v) => setForm({ ...form, alias: v })}
+        placeholder="ex: TRAMPO"
+      />
+      <View>
+        <Label>Modelo</Label>
+        <Row style={{ gap: 7, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+          {MOTO_MODELS.map((m) => (
+            <Chip
+              key={m.model}
+              label={m.model.replace(/^(Honda|Yamaha)\s+/, "")}
+              active={form.model === m.model}
+              onPress={() => setForm({ ...form, model: m.model })}
+              small
+            />
+          ))}
+        </Row>
+        <Field
+          value={form.model}
+          onChangeText={(v) => setForm({ ...form, model: v })}
+          placeholder="ou digite o modelo"
+          style={{ marginTop: 8 }}
+        />
+      </View>
+      <Row style={{ gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Field
+            label="Ano"
+            value={form.year}
+            onChangeText={(v) => setForm({ ...form, year: v })}
+            keyboardType="number-pad"
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Field
+            label="Odômetro (km)"
+            value={form.km}
+            onChangeText={(v) => setForm({ ...form, km: v })}
+            keyboardType="number-pad"
+          />
+        </View>
+      </Row>
+      <View>
+        <Label>Combustível da moto</Label>
+        <Row style={{ gap: 8, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+          {(
+            [
+              { k: "flex" as const, label: "Flex" },
+              { k: "gas" as const, label: "Só gasolina" },
+              { k: "alc" as const, label: "Só álcool" },
+            ]
+          ).map((opt) => (
+            <Chip
+              key={opt.k}
+              label={opt.label}
+              active={form.fuelType === opt.k}
+              onPress={() => setForm({ ...form, fuelType: opt.k })}
+              small
+            />
+          ))}
+        </Row>
+      </View>
+      <T size={10} color={c.muted2}>
+        o modelo ajuda a sugerir a medida do pneu e as peças certas.
+      </T>
+    </View>
+  );
+}
+
+export default function Moto() {
+  const {
+    state,
+    vehicle,
+    vehicles,
+    updateVehicle,
+    addPart,
+    setActiveVehicle,
+    addVehicle,
+    resetInstallment,
+  } = useStore();
+  const { c } = useTheme();
+  const { show } = useToast();
+  const router = useRouter();
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
+  const [partOpen, setPartOpen] = useState(false);
+  const [draft, setDraft] = useState<{
+    def: PartDef;
+    brand: string;
+    model: string;
+    lastKm: string;
+    intervalKm: string;
+  } | null>(null);
+  const [instOpen, setInstOpen] = useState(false);
+
+  const [form, setForm] = useState<VForm>({
+    alias: "",
+    model: "",
+    year: "",
+    km: "",
+    fuelType: "flex",
+    gasPrice: "",
+    gasKm: "",
+    alcPrice: "",
+    alcKm: "",
+    oilLastKm: "",
+    oilInterval: "",
+  });
+  const [newForm, setNewForm] = useState<VForm>({
+    alias: "",
+    model: "",
+    year: String(new Date().getFullYear()),
+    km: "0",
+    fuelType: "flex",
+    gasPrice: "",
+    gasKm: "",
+    alcPrice: "",
+    alcKm: "",
+    oilLastKm: "0",
+    oilInterval: "2000",
+  });
+  const [instForm, setInstForm] = useState({
+    amount: "",
+    total: "",
+    paid: "",
+    day: "10",
+  });
+
+  const openEdit = () => {
+    setForm({
+      alias: vehicle.alias,
+      model: vehicle.model,
+      year: String(vehicle.year),
+      km: String(vehicle.km),
+      fuelType: vehicle.fuelType ?? "flex",
+      gasPrice: String(vehicle.gasPrice),
+      gasKm: String(vehicle.gasKm),
+      alcPrice: String(vehicle.alcPrice),
+      alcKm: String(vehicle.alcKm),
+      oilLastKm: String(vehicle.oilLastKm),
+      oilInterval: String(vehicle.oilInterval),
+    });
+    setEditOpen(true);
+  };
+
+  const oil = oilProgress(vehicle);
+  const fuelType = vehicle.fuelType ?? "flex";
+  const fuelLabel = fuelType === "gas" ? "só gasolina" : fuelType === "alc" ? "só álcool" : "flex";
+  const gasCost = vehicle.gasKm > 0 ? vehicle.gasPrice / vehicle.gasKm : 0;
+  const alcCost = vehicle.alcKm > 0 ? vehicle.alcPrice / vehicle.alcKm : 0;
+  const best = alcCost > 0 && alcCost < gasCost ? "álcool" : "gasolina";
+  const inst = installmentInfo(vehicle);
+  const modelInfo = motoModelInfo(vehicle);
+  const realFuel = vehicle.fuelType === "alc" ? "alc" : "gas";
+  const realStats = fuelStats(
+    state.fuelLogs,
+    vehicle.fuelType === "flex" ? undefined : realFuel
+  );
+
+  const available = useMemo(() => {
+    const used = new Set(state.parts.filter((p) => p.vehicleId === vehicle.id).map((p) => p.key));
+    return PART_CATALOG.filter((d) => !used.has(d.key));
+  }, [state.parts, vehicle.id]);
+
+  const saveVehicle = () => {
+    const n = (v: string, fallback: number) => {
+      const parsed = parseAmount(v);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
+    updateVehicle({
+      alias: form.alias.trim() || "Principal",
+      model: form.model.trim() || vehicle.model,
+      year: Math.round(n(form.year, vehicle.year)),
+      km: Math.round(n(form.km, vehicle.km)),
+      fuelType: form.fuelType,
+      gasPrice: n(form.gasPrice, vehicle.gasPrice),
+      gasKm: n(form.gasKm, vehicle.gasKm),
+      alcPrice: n(form.alcPrice, vehicle.alcPrice),
+      alcKm: n(form.alcKm, vehicle.alcKm),
+      oilLastKm: Math.round(n(form.oilLastKm, vehicle.oilLastKm)),
+      oilInterval: Math.round(n(form.oilInterval, vehicle.oilInterval)),
+    });
+    setEditOpen(false);
+    show("moto atualizada");
+  };
+
+  const openNew = () => {
+    setNewForm({
+      alias: "",
+      model: "",
+      year: String(new Date().getFullYear()),
+      km: "0",
+      fuelType: "flex",
+      gasPrice: "",
+      gasKm: "",
+      alcPrice: "",
+      alcKm: "",
+      oilLastKm: "0",
+      oilInterval: "2000",
+    });
+    setNewOpen(true);
+  };
+
+  const saveNew = () => {
+    const n = (v: string, fallback: number) => {
+      const parsed = parseAmount(v);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
+    if (!newForm.alias.trim()) {
+      show("dá um apelido pra moto", "alert-circle");
+      return;
+    }
+    addVehicle({
+      alias: newForm.alias,
+      model: newForm.model,
+      year: n(newForm.year, new Date().getFullYear()),
+      km: n(newForm.km, 0),
+      fuelType: newForm.fuelType,
+    });
+    setNewOpen(false);
+    show("moto adicionada");
+  };
+
+  const openPart = (def: PartDef) => {
+    const size =
+      def.tire === "front" ? modelInfo?.front ?? "" : def.tire === "rear" ? modelInfo?.rear ?? "" : "";
+    setDraft({
+      def,
+      brand: "",
+      model: size,
+      lastKm: String(vehicle.km),
+      intervalKm: String(def.intervalKm),
+    });
+  };
+
+  const savePart = () => {
+    if (!draft) return;
+    const last = parseAmount(draft.lastKm);
+    const interval = parseAmount(draft.intervalKm);
+    if (!Number.isFinite(last) || last < 0) {
+      show("km da última troca inválido", "alert-circle");
+      return;
+    }
+    if (!Number.isFinite(interval) || interval <= 0) {
+      show("intervalo inválido", "alert-circle");
+      return;
+    }
+    addPart(draft.def, {
+      brand: draft.brand,
+      model: draft.model,
+      lastKm: Math.round(last),
+      intervalKm: Math.round(interval),
+    });
+    setDraft(null);
+    show("peça adicionada");
+  };
+
+  const openInst = () => {
+    setInstForm({
+      amount: vehicle.installmentAmount ? String(vehicle.installmentAmount).replace(".", ",") : "",
+      total: vehicle.installmentTotal ? String(vehicle.installmentTotal) : "",
+      paid: vehicle.installmentPaid ? String(vehicle.installmentPaid) : "0",
+      day: String(vehicle.installmentDay || 10),
+    });
+    setInstOpen(true);
+  };
+
+  const saveInst = () => {
+    const amount = parseAmount(instForm.amount);
+    const total = parseAmount(instForm.total);
+    const paid = parseAmount(instForm.paid);
+    const day = parseAmount(instForm.day);
+    if (!Number.isFinite(amount) || amount < 0) {
+      show("valor da parcela inválido", "alert-circle");
+      return;
+    }
+    if (!Number.isFinite(total) || total <= 0) {
+      show("quantas parcelas no total?", "alert-circle");
+      return;
+    }
+    updateVehicle({
+      installmentAmount: amount,
+      installmentTotal: Math.round(total),
+      installmentPaid: Math.min(Math.max(0, Math.round(paid || 0)), Math.round(total)),
+      installmentDay: Math.min(28, Math.max(1, Math.round(day || 10))),
+    });
+    setInstOpen(false);
+    show("parcela configurada");
+  };
+
+  const payInst = () => {
+    if (!inst || vehicle.installmentTotal <= 0) return;
+    const paid = Math.min(vehicle.installmentPaid + 1, vehicle.installmentTotal);
+    const month = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+    updateVehicle({ installmentPaid: paid, installmentLastPaid: month });
+    show(
+      paid >= vehicle.installmentTotal
+        ? "última parcela paga · moto quitada"
+        : `parcela paga · faltam ${vehicle.installmentTotal - paid}`
+    );
+  };
+
+  const confirmResetInst = () => {
+    Alert.alert(
+      "Zerar financiamento",
+      "Apaga valor da parcela, total, parcelas pagas e vencimento desta moto. Não dá pra desfazer.",
+      [
+        { text: "cancelar", style: "cancel" },
+        {
+          text: "zerar tudo",
+          style: "destructive",
+          onPress: () => {
+            resetInstallment();
+            show("financiamento zerado");
+          },
+        },
+      ]
+    );
+  };
+
+  const instBadge = !inst
+    ? "sem parcela"
+    : inst.overdue
+    ? "atrasada"
+    : inst.dueToday
+    ? "vence hoje"
+    : inst.paidThisMonth
+    ? "paga este mês"
+    : `vence em ${inst.days}d`;
+  const instTint = !inst
+    ? c.muted
+    : inst.overdue
+    ? c.red
+    : inst.dueToday
+    ? c.amber
+    : c.accent;
+
+  return (
+    <Screen>
+      <PageHeader title="Moto" subtitle={`${vehicle.alias} · ${vehicle.model} · ${fuelLabel}`} />
+
+      <Row style={{ gap: 8, marginBottom: 12, flexWrap: "wrap", justifyContent: "flex-start" }}>
+        {vehicles.map((v) => (
+          <Chip
+            key={v.id}
+            label={v.alias}
+            active={v.id === vehicle.id}
+            onPress={() => setActiveVehicle(v.id)}
+            small
+          />
+        ))}
+        <Chip label="+ nova moto" onPress={openNew} small />
+      </Row>
+
+      <Card tone="accent">
+        <Row>
+          <View>
+            <Label>Odômetro</Label>
+            <T size={34} weight="displayHeavy" style={{ letterSpacing: -1.4, marginTop: 2 }}>
+              {num(vehicle.km)} <T size={14} color={c.muted}>km</T>
+            </T>
+          </View>
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              backgroundColor: c.accent + "18",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="speedometer-outline" size={21} color={c.accent} />
+          </View>
+        </Row>
+        <T size={11.5} color={c.muted} style={{ marginTop: 4 }}>
+          {vehicle.model} · {vehicle.year}
+        </T>
+        <View style={{ marginTop: 14, gap: 7 }}>
+          <Row>
+            <T size={10.5} weight="semi" color={c.muted}>
+              óleo: {oil.since} km rodados
+            </T>
+            <T
+              size={10.5}
+              weight="bold"
+              color={oil.pct >= 1 ? c.red : oil.pct >= 0.8 ? c.amber : c.muted}
+            >
+              {oil.pct >= 1
+                ? "troca atrasada"
+                : `faltam ${Math.max(0, vehicle.oilInterval - oil.since)} km`}
+            </T>
+          </Row>
+          <Bar
+            pct={oil.pct}
+            color={oil.pct >= 1 ? c.red : oil.pct >= 0.8 ? c.amber : c.accent}
+          />
+        </View>
+        <Row style={{ marginTop: 14, gap: 8 }}>
+          <Btn title="Editar moto" icon="create-outline" variant="ghost" small onPress={openEdit} style={{ flex: 1 }} />
+          <Btn title="Adicionar peça" icon="add" variant="soft" small onPress={() => setPartOpen(true)} style={{ flex: 1 }} />
+        </Row>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row>
+          <Label>Parcela da moto</Label>
+          <Badge text={instBadge} color={instTint} />
+        </Row>
+        {inst ? (
+          <>
+            <Row style={{ marginTop: 10, alignItems: "flex-end" }}>
+              <View>
+                <T size={24} weight="displayBold">
+                  {money(inst.amount)}
+                </T>
+                <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
+                  {inst.paid} de {inst.total} pagas · faltam {inst.remaining}
+                </T>
+              </View>
+              <T size={11} weight="semi" color={instTint}>
+                {inst.due.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+              </T>
+            </Row>
+            <View style={{ marginTop: 10 }}>
+              <Bar pct={inst.total > 0 ? inst.paid / inst.total : 0} color={instTint} height={6} />
+            </View>
+            {inst.overdue || inst.dueToday ? (
+              <T size={10.5} color={instTint} style={{ marginTop: 9 }}>
+                {inst.overdue
+                  ? "a parcela deste mês está atrasada. já pagou?"
+                  : "a parcela vence hoje. já pagou?"}
+              </T>
+            ) : null}
+            <Row style={{ marginTop: 12, gap: 8 }}>
+              {!inst.paidThisMonth ? (
+                <Btn
+                  title="Já paguei"
+                  icon="checkmark"
+                  small
+                  variant="soft"
+                  onPress={payInst}
+                  style={{ flex: 1 }}
+                />
+              ) : null}
+              <Btn
+                title="Configurar"
+                icon="options-outline"
+                small
+                variant="ghost"
+                onPress={openInst}
+                style={{ flex: 1 }}
+              />
+              <Btn
+                title="Zerar"
+                icon="refresh-outline"
+                small
+                variant="danger"
+                onPress={confirmResetInst}
+                style={{ flex: 1 }}
+              />
+            </Row>
+          </>
+        ) : (
+          <>
+            <T size={11.5} color={c.muted} style={{ marginTop: 8, lineHeight: 17 }}>
+              coloca o valor, quantas parcelas faltam e o dia do vencimento. o app avisa e pergunta
+              se você já pagou.
+            </T>
+            <Btn
+              title="Configurar parcela"
+              icon="calendar-outline"
+              small
+              variant="soft"
+              onPress={openInst}
+              style={{ marginTop: 10 }}
+            />
+          </>
+        )}
+      </Card>
+
+      <View style={{ marginTop: 12 }}>
+        <Card>
+          <Row>
+            <Label>Combustível e custo por km</Label>
+            <Badge text={fuelLabel} color={c.accent} />
+          </Row>
+          {fuelType === "flex" ? (
+            <>
+              <Row style={{ gap: 9, marginTop: 12, alignItems: "stretch" }}>
+                <FuelOption
+                  title="Gasolina"
+                  price={vehicle.gasPrice}
+                  km={vehicle.gasKm}
+                  cost={gasCost}
+                  best={best === "gasolina"}
+                />
+                <FuelOption
+                  title="Álcool"
+                  price={vehicle.alcPrice}
+                  km={vehicle.alcKm}
+                  cost={alcCost}
+                  best={best === "álcool"}
+                />
+              </Row>
+              <T size={10} color={c.muted2} style={{ marginTop: 10 }}>
+                regra dos 70%: se o álcool custa até 70% da gasolina, compensa.
+              </T>
+            </>
+          ) : (
+            <>
+              <Row style={{ gap: 9, marginTop: 12, alignItems: "stretch" }}>
+                <FuelOption
+                  title={fuelType === "alc" ? "Álcool" : "Gasolina"}
+                  price={fuelType === "alc" ? vehicle.alcPrice : vehicle.gasPrice}
+                  km={fuelType === "alc" ? vehicle.alcKm : vehicle.gasKm}
+                  cost={fuelType === "alc" ? alcCost : gasCost}
+                  best
+                />
+              </Row>
+              <T size={10} color={c.muted2} style={{ marginTop: 10 }}>
+                moto marcada como {fuelLabel}, então o comparativo fica desligado. dá pra mudar em
+                editar moto.
+              </T>
+            </>
+          )}
+          <Row style={{ marginTop: 12 }}>
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <T size={10.5} color={c.muted}>
+                média real nos abastecimentos
+              </T>
+              <T size={13} weight="semi" color={realStats.avgKmL > 0 ? c.accent : c.muted}>
+                {realStats.avgKmL > 0
+                  ? `${realStats.avgKmL.toFixed(1).replace(".", ",")} km/l`
+                  : "ainda sem histórico"}
+              </T>
+            </View>
+            <Btn
+              title="Ver histórico"
+              icon="stats-chart-outline"
+              small
+              variant="ghost"
+              onPress={() => router.push("/combustivel")}
+            />
+          </Row>
+          <Row style={{ gap: 8, marginTop: 12 }}>
+            <Btn
+              title="Abastecer"
+              icon="water-outline"
+              small
+              variant="soft"
+              onPress={() => router.push("/abastecer")}
+              style={{ flex: 1 }}
+            />
+            <Btn
+              title="Ajustar preços"
+              icon="options-outline"
+              small
+              variant="ghost"
+              onPress={openEdit}
+              style={{ flex: 1 }}
+            />
+          </Row>
+        </Card>
+      </View>
+
+      <View style={{ marginTop: 12 }}>
+        <PartsCard showLinks />
+      </View>
+
+      <Sheet
+        visible={newOpen}
+        onClose={() => setNewOpen(false)}
+        title="Nova moto"
+        subtitle="escolhe o modelo e já vem com as peças certas"
+      >
+        <VehicleFields form={newForm} setForm={setNewForm} />
+        <Btn title="Adicionar moto" icon="add" onPress={saveNew} style={{ marginTop: 16 }} />
+      </Sheet>
+
+      <Sheet
+        visible={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Editar moto"
+        subtitle="os números que fazem o cálculo do seu custo"
+      >
+        <View style={{ gap: 13 }}>
+          <VehicleFields form={form} setForm={setForm} />
+          <Divider />
+          {form.fuelType !== "alc" ? (
+            <Row style={{ gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Field label="Gasolina R$" value={form.gasPrice} onChangeText={(v) => setForm({ ...form, gasPrice: v })} keyboardType="decimal-pad" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Field label="Gasolina km/l" value={form.gasKm} onChangeText={(v) => setForm({ ...form, gasKm: v })} keyboardType="decimal-pad" />
+              </View>
+            </Row>
+          ) : null}
+          {form.fuelType !== "gas" ? (
+            <Row style={{ gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Field label="Álcool R$" value={form.alcPrice} onChangeText={(v) => setForm({ ...form, alcPrice: v })} keyboardType="decimal-pad" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Field label="Álcool km/l" value={form.alcKm} onChangeText={(v) => setForm({ ...form, alcKm: v })} keyboardType="decimal-pad" />
+              </View>
+            </Row>
+          ) : null}
+          <Divider />
+          <Row style={{ gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Field label="Óleo trocado em (km)" value={form.oilLastKm} onChangeText={(v) => setForm({ ...form, oilLastKm: v })} keyboardType="number-pad" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field label="Intervalo do óleo" value={form.oilInterval} onChangeText={(v) => setForm({ ...form, oilInterval: v })} keyboardType="number-pad" />
+            </View>
+          </Row>
+          <Btn title="Salvar" icon="checkmark" onPress={saveVehicle} />
+        </View>
+      </Sheet>
+
+      <Sheet
+        visible={partOpen}
+        onClose={() => setPartOpen(false)}
+        title="Adicionar peça"
+        subtitle="escolhe na lista — já vem com a média de troca"
+      >
+        {available.length === 0 ? (
+          <Empty text="todas as peças do catálogo já estão sendo acompanhadas." icon="checkmark-done-outline" />
+        ) : (
+          <View style={{ gap: 8 }}>
+            {available.map((def) => (
+              <Pressable
+                key={def.key}
+                onPress={() => {
+                  setPartOpen(false);
+                  openPart(def);
+                }}
+                style={({ pressed }) => ({
+                  padding: 12,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                  backgroundColor: c.panel2,
+                  opacity: pressed ? 0.75 : 1,
+                })}
+              >
+                <Row>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <T size={12.5} weight="semi">
+                      {def.name}
+                    </T>
+                    <T size={10} color={c.muted} style={{ marginTop: 2 }}>
+                      {def.category} · troca a cada {num(def.intervalKm)} km
+                    </T>
+                    {def.note ? (
+                      <T size={9.5} color={c.muted2} style={{ marginTop: 2 }}>
+                        {def.note}
+                      </T>
+                    ) : null}
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={c.muted2} />
+                </Row>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </Sheet>
+
+      <Sheet
+        visible={!!draft}
+        onClose={() => setDraft(null)}
+        title={draft?.def.name ?? "Peça"}
+        subtitle="marca e medida são opcionais"
+      >
+        {draft ? (
+          <View style={{ gap: 13 }}>
+            <View>
+              <Label>Marca</Label>
+              <Row style={{ gap: 7, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+                {(draft.def.brands ?? []).map((b) => (
+                  <Chip
+                    key={b}
+                    label={b}
+                    active={draft.brand === b}
+                    onPress={() =>
+                      setDraft({ ...draft, brand: draft.brand === b ? "" : b })
+                    }
+                    small
+                  />
+                ))}
+              </Row>
+              <Field
+                value={draft.brand}
+                onChangeText={(v) => setDraft({ ...draft, brand: v })}
+                placeholder="ou digite a marca"
+                style={{ marginTop: 8 }}
+              />
+            </View>
+            {draft.def.tire ? (
+              <View>
+                <Label>Medida do pneu</Label>
+                <Row style={{ gap: 8, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+                  {[modelInfo?.front, modelInfo?.rear]
+                    .filter((x): x is string => !!x)
+                    .map((s) => (
+                      <Chip
+                        key={s}
+                        label={s}
+                        active={draft.model === s}
+                        onPress={() => setDraft({ ...draft, model: draft.model === s ? "" : s })}
+                        small
+                      />
+                    ))}
+                </Row>
+              </View>
+            ) : null}
+            <Field
+              label={draft.def.tire ? "Medida / modelo" : "Modelo / referência (opcional)"}
+              value={draft.model}
+              onChangeText={(v) => setDraft({ ...draft, model: v })}
+              placeholder={draft.def.tire ? "ex: 90/90-18" : "opcional"}
+            />
+            <Row style={{ gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Field
+                  label="Última troca (km)"
+                  value={draft.lastKm}
+                  onChangeText={(v) => setDraft({ ...draft, lastKm: v })}
+                  keyboardType="number-pad"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Field
+                  label="Troca a cada (km)"
+                  value={draft.intervalKm}
+                  onChangeText={(v) => setDraft({ ...draft, intervalKm: v })}
+                  keyboardType="number-pad"
+                />
+              </View>
+            </Row>
+            <Row style={{ gap: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+              {(draft.def.kmRange ? [draft.def.kmRange[0], draft.def.kmRange[1]] : []).map((km) => (
+                <Chip
+                  key={km}
+                  label={`${num(km)} km`}
+                  active={draft.intervalKm === String(km)}
+                  onPress={() => setDraft({ ...draft, intervalKm: String(km) })}
+                  small
+                />
+              ))}
+            </Row>
+            {draft.def.note ? (
+              <T size={10} color={c.muted2}>
+                {draft.def.note}
+              </T>
+            ) : null}
+            <Btn title="Adicionar peça" icon="add" onPress={savePart} />
+          </View>
+        ) : null}
+      </Sheet>
+
+      <Sheet
+        visible={instOpen}
+        onClose={() => setInstOpen(false)}
+        title="Parcela da moto"
+        subtitle="o app avisa antes e pergunta se você já pagou"
+      >
+        <View style={{ gap: 13 }}>
+          <Field
+            label="Valor da parcela (R$)"
+            value={instForm.amount}
+            onChangeText={(v) => setInstForm({ ...instForm, amount: v })}
+            keyboardType="decimal-pad"
+            placeholder="0,00"
+          />
+          <Row style={{ gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Total de parcelas"
+                value={instForm.total}
+                onChangeText={(v) => setInstForm({ ...instForm, total: v })}
+                keyboardType="number-pad"
+                placeholder="36"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Já pagas"
+                value={instForm.paid}
+                onChangeText={(v) => setInstForm({ ...instForm, paid: v })}
+                keyboardType="number-pad"
+                placeholder="0"
+              />
+            </View>
+          </Row>
+          <Row style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-start" }}>
+            {[12, 24, 36, 48].map((n) => (
+              <Chip
+                key={n}
+                label={`${n}x`}
+                active={instForm.total === String(n)}
+                onPress={() => setInstForm({ ...instForm, total: String(n) })}
+                small
+              />
+            ))}
+          </Row>
+          <Field
+            label="Dia do vencimento"
+            value={instForm.day}
+            onChangeText={(v) => setInstForm({ ...instForm, day: v })}
+            keyboardType="number-pad"
+            placeholder="10"
+          />
+          <Row style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-start" }}>
+            {[5, 10, 15, 20, 25].map((d) => (
+              <Chip
+                key={d}
+                label={`dia ${d}`}
+                active={instForm.day === String(d)}
+                onPress={() => setInstForm({ ...instForm, day: String(d) })}
+                small
+              />
+            ))}
+          </Row>
+          <T size={10} color={c.muted2}>
+            a cada mês pago, o app soma uma parcela e recalcula quantas faltam.
+          </T>
+          <Btn title="Salvar parcela" icon="checkmark" onPress={saveInst} />
+        </View>
+      </Sheet>
+    </Screen>
+  );
+}
