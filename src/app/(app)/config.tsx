@@ -166,7 +166,7 @@ export default function Config() {
           })}
         </View>
         <T size={10} color={c.muted2} style={{ marginTop: 9, lineHeight: 15 }}>
-          Trocar de modo não apaga nada: só muda o que aparece na tela inicial.
+          Trocar de modo não apaga nada: só muda o que aparece no app.
         </T>
       </Card>
 
@@ -227,8 +227,9 @@ export default function Config() {
           ))}
         </Row>
         <T size={10} color={c.muted2} style={{ marginTop: 8, lineHeight: 15 }}>
-          Exemplos: “Fala aí, chefe, ganhei 30 no iFood”, “Fala aí, chefe, quanto sobrou hoje?”,
-          “Fala aí, chefe, abre as contas”.
+          {mode === "pessoal"
+            ? "Exemplos: “Fala aí, chefe, gastei 80 de luz”, “Fala aí, chefe, quanto tenho de contas?”, “Fala aí, chefe, abre o combustível”."
+            : "Exemplos: “Fala aí, chefe, ganhei 30 no iFood”, “Fala aí, chefe, quanto sobrou hoje?”, “Fala aí, chefe, abre as contas”."}
         </T>
       </Card>
 
@@ -351,7 +352,7 @@ export default function Config() {
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.3.4
+          No Corre! v0.3.5
         </T>
         <T size={9.5} color={c.muted2}>
           Feito para quem roda — e para quem só cuida da moto

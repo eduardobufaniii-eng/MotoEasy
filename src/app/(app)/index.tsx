@@ -14,7 +14,9 @@ import { useTheme } from "@/lib/theme";
 import { dayStats, monthStats } from "@/lib/stats";
 import { clamp, keyOf, money, num, signedMoney } from "@/lib/format";
 import { installmentInfo } from "@/lib/reminders";
-import type { TxType } from "@/lib/types";
+import { dueInfo, formatDate } from "@/lib/dates";
+import type { DueInfo } from "@/lib/dates";
+import type { TxType, VehicleDoc } from "@/lib/types";
 
 function Quick({
   icon,
@@ -83,6 +85,14 @@ export default function Painel() {
   const monthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
   const openBills = state.bills.filter((b) => b.paidMonth !== monthKey);
   const openBillsTotal = openBills.reduce((a, b) => a + b.amount, 0);
+  const docAlerts: { doc: VehicleDoc; info: DueInfo }[] = [];
+  for (const doc of state.docs) {
+    if (doc.vehicleId !== vehicle.id) continue;
+    const info = dueInfo(doc.dueDate);
+    if (info && info.days <= 30) docAlerts.push({ doc, info });
+  }
+  docAlerts.sort((a, b) => a.info.days - b.info.days);
+  const nextDoc = docAlerts[0] ?? null;
   const pendingTrips = state.trips.filter((t) => t.status === "pending");
   const tripsToday = state.trips
     .filter((t) => t.status === "bike" && keyOf(t.start) === keyOf(new Date()))
@@ -370,8 +380,24 @@ export default function Painel() {
         <Label>Atalhos rápidos</Label>
         <Row style={{ gap: 8, marginTop: 10, flexWrap: "wrap", justifyContent: "flex-start" }}>
           <Btn title="Contas" icon="receipt-outline" small variant="ghost" onPress={() => router.push("/contas")} />
-          <Btn title="Viagens" icon="navigate-outline" small variant="ghost" onPress={() => router.push("/viagens")} />
+          {personal ? null : (
+            <Btn title="Viagens" icon="navigate-outline" small variant="ghost" onPress={() => router.push("/viagens")} />
+          )}
           <Btn title="Combustível" icon="water-outline" small variant="ghost" onPress={() => router.push("/combustivel")} />
+          <Btn
+            title="Documentos"
+            icon="document-text-outline"
+            small
+            variant="ghost"
+            onPress={() => router.push("/documentos")}
+          />
+          <Btn
+            title="Serviços"
+            icon="construct-outline"
+            small
+            variant="ghost"
+            onPress={() => router.push("/servicos")}
+          />
           <Btn title="Perto de mim" icon="location-outline" small variant="ghost" onPress={() => router.push("/perto")} />
           <Btn title="Ajustes" icon="settings-outline" small variant="ghost" onPress={() => router.push("/config")} />
         </Row>
@@ -410,6 +436,52 @@ export default function Painel() {
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
                   {money(openBillsTotal)} para pagar neste mês
+                </T>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={c.muted2} />
+          </Row>
+        </Pressable>
+      ) : null}
+
+      {nextDoc ? (
+        <Pressable
+          onPress={() => router.push("/documentos")}
+          style={({ pressed }) => ({
+            marginTop: 12,
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: (nextDoc.info.overdue ? c.red : c.amber) + "55",
+            backgroundColor: (nextDoc.info.overdue ? c.red : c.amber) + "10",
+            padding: 13,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <Row>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 11,
+                  backgroundColor: (nextDoc.info.overdue ? c.red : c.amber) + "18",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Ionicons name="document-text-outline" size={17} color={nextDoc.info.overdue ? c.red : c.amber} />
+              </View>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <T size={12.5} weight="semi">
+                  {nextDoc.doc.name} · {nextDoc.info.label}
+                </T>
+                <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
+                  Vencimento em {formatDate(nextDoc.doc.dueDate)}
+                  {docAlerts.length > 1
+                    ? ` · e mais ${docAlerts.length - 1} ${
+                        docAlerts.length === 2 ? "documento" : "documentos"
+                      }`
+                    : ""}
                 </T>
               </View>
             </View>
@@ -532,7 +604,9 @@ export default function Painel() {
         ) : null}
       </Card>
 
-      {sheet ? <TxSheet visible type={sheet} onClose={() => setSheet(null)} /> : null}
+      {sheet ? (
+        <TxSheet visible type={sheet} personal={personal} onClose={() => setSheet(null)} />
+      ) : null}
       {voice ? <VoiceSheet visible onClose={() => setVoice(false)} /> : null}
     </Screen>
   );

@@ -36,6 +36,8 @@ import { installmentInfo } from "@/lib/reminders";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
 import { fuelStats } from "@/lib/fuel";
+import { dueInfo, formatDate, parseDateInput, timeProgress, todayIso } from "@/lib/dates";
+import type { TimeTask } from "@/lib/types";
 
 function FuelOption({
   title,
@@ -91,6 +93,27 @@ type VForm = {
   oilLastKm: string;
   oilInterval: string;
 };
+
+type TimeForm = {
+  name: string;
+  intervalMonths: string;
+  lastDate: string;
+  key: string;
+};
+
+const TIME_SUGGESTIONS = [
+  { name: "Óleo do motor", months: 6, key: "oleo" },
+  { name: "Revisão geral", months: 12, key: "" },
+  { name: "Fluido de freio", months: 12, key: "" },
+  { name: "Filtro de ar", months: 12, key: "" },
+];
+
+const blankTimeForm = (): TimeForm => ({
+  name: "Óleo do motor",
+  intervalMonths: "6",
+  lastDate: formatDate(todayIso()),
+  key: "oleo",
+});
 
 function VehicleFields({
   form,
@@ -184,6 +207,9 @@ export default function Moto() {
     addVehicle,
     removeVehicle,
     resetInstallment,
+    addTimeTask,
+    updateTimeTask,
+    removeTimeTask,
   } = useStore();
   const { c } = useTheme();
   const { show } = useToast();
@@ -204,6 +230,9 @@ export default function Moto() {
     intervalKm: string;
   } | null>(null);
   const [instOpen, setInstOpen] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
+  const [timeEditing, setTimeEditing] = useState<TimeTask | null>(null);
+  const [timeForm, setTimeForm] = useState<TimeForm>(blankTimeForm());
 
   const [form, setForm] = useState<VForm>({
     alias: "",
@@ -273,6 +302,16 @@ export default function Moto() {
     const used = new Set(state.parts.filter((p) => p.vehicleId === vehicle.id).map((p) => p.key));
     return PART_CATALOG.filter((d) => !used.has(d.key));
   }, [state.parts, vehicle.id]);
+
+  const timeTasks = useMemo(
+    () =>
+      state.timeTasks
+        .filter((t) => t.vehicleId === vehicle.id)
+        .map((task) => ({ task, progress: timeProgress(task.lastDate, task.intervalMonths) }))
+        .sort((a, b) => (a.progress?.days ?? 99999) - (b.progress?.days ?? 99999)),
+    [state.timeTasks, vehicle.id]
+  );
+  const timeDue = timeTasks.filter((x) => (x.progress?.days ?? 999) <= 7);
 
   const saveVehicle = () => {
     const n = (v: string, fallback: number) => {
@@ -426,6 +465,89 @@ export default function Moto() {
     show("Financiamento zerado.");
   };
 
+  const openTime = () => {
+    setTimeEditing(null);
+    setTimeForm(blankTimeForm());
+    setTimeOpen(true);
+  };
+
+  const editTime = (task: TimeTask) => {
+    setTimeEditing(task);
+    setTimeForm({
+      name: task.name,
+      intervalMonths: String(task.intervalMonths),
+      lastDate: formatDate(task.lastDate),
+      key: task.key ?? "",
+    });
+    setTimeOpen(true);
+  };
+
+  const saveTime = () => {
+    const name = timeForm.name.trim();
+    if (!name) {
+      show("Dê um nome para a manutenção.", "alert-circle");
+      return;
+    }
+    const months = parseAmount(timeForm.intervalMonths);
+    if (!Number.isFinite(months) || months < 1) {
+      show("Intervalo em meses inválido.", "alert-circle");
+      return;
+    }
+    const lastDate = parseDateInput(timeForm.lastDate);
+    if (!lastDate) {
+      show("Informe a última troca no formato DD/MM/AAAA.", "alert-circle");
+      return;
+    }
+    if (
+      timeForm.key === "oleo" &&
+      state.timeTasks.some(
+        (t) => t.vehicleId === vehicle.id && t.key === "oleo" && t.id !== timeEditing?.id
+      )
+    ) {
+      show("O óleo já está acompanhado por tempo.", "alert-circle");
+      return;
+    }
+    if (timeEditing) {
+      updateTimeTask(timeEditing.id, {
+        name,
+        intervalMonths: Math.round(months),
+        lastDate,
+        key: timeForm.key || null,
+      });
+      show("Manutenção atualizada.");
+    } else {
+      addTimeTask({
+        vehicleId: vehicle.id,
+        name,
+        intervalMonths: Math.round(months),
+        lastDate,
+        key: timeForm.key || null,
+      });
+      show("Manutenção adicionada.");
+    }
+    setTimeOpen(false);
+    setTimeEditing(null);
+  };
+
+  const confirmRemoveTime = async (task: TimeTask) => {
+    setTimeOpen(false);
+    const ok = await confirm({
+      title: "Apagar manutenção?",
+      message: `${task.name} · a cada ${task.intervalMonths} meses.`,
+      confirmLabel: "Apagar",
+      tone: "danger",
+      icon: "trash-outline",
+    });
+    if (!ok) return;
+    removeTimeTask(task.id);
+    show("Manutenção apagada.");
+  };
+
+  const markTimeDone = (task: TimeTask) => {
+    updateTimeTask(task.id, { lastDate: todayIso() });
+    show(`${task.name} marcada como feita hoje.`);
+  };
+
   const confirmRemoveVehicle = async () => {
     const v = vehicle;
     // fecha a folha antes da confirmação, para o diálogo não abrir atrás dela
@@ -547,6 +669,24 @@ export default function Moto() {
         <Row style={{ marginTop: 14, gap: 8 }}>
           <Btn title="Editar moto" icon="create-outline" variant="ghost" small onPress={openEdit} style={{ flex: 1 }} />
           <Btn title="Adicionar peça" icon="add" variant="soft" small onPress={() => setPartOpen(true)} style={{ flex: 1 }} />
+        </Row>
+        <Row style={{ marginTop: 8, gap: 8 }}>
+          <Btn
+            title="Documentos"
+            icon="document-text-outline"
+            variant="ghost"
+            small
+            onPress={() => router.push("/documentos")}
+            style={{ flex: 1 }}
+          />
+          <Btn
+            title="Serviços"
+            icon="construct-outline"
+            variant="ghost"
+            small
+            onPress={() => router.push("/servicos")}
+            style={{ flex: 1 }}
+          />
         </Row>
       </Card>
 
@@ -715,6 +855,115 @@ export default function Moto() {
       <View style={{ marginTop: 12 }}>
         <PartsCard showLinks includeOil={false} />
       </View>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Label>Manutenção por tempo</Label>
+            {timeDue.length > 0 ? (
+              <Badge text={`${timeDue.length} vencendo`} color={c.amber} />
+            ) : null}
+          </View>
+          <T size={10} color={c.muted2}>
+            {timeTasks.length} cadastrada{timeTasks.length === 1 ? "" : "s"}
+          </T>
+        </Row>
+        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
+          Para quem roda pouco: óleo e revisão também vencem pelo calendário, mesmo sem chegar no km.
+        </T>
+
+        {timeTasks.length === 0 ? (
+          <T size={11.5} color={c.muted} style={{ marginTop: 10, lineHeight: 17 }}>
+            Nenhuma manutenção por tempo. Comece pelo óleo do motor: a cada 6 meses, por exemplo.
+          </T>
+        ) : (
+          timeTasks.map(({ task, progress }, i) => {
+            const info = progress ? dueInfo(progress.next) : null;
+            const tint = !info
+              ? c.muted
+              : info.overdue
+                ? c.red
+                : info.days <= 30
+                  ? c.amber
+                  : c.accent;
+            return (
+              <View
+                key={task.id}
+                style={{
+                  paddingTop: 12,
+                  marginTop: i === 0 ? 6 : 0,
+                  borderTopWidth: i === 0 ? 0 : 1,
+                  borderColor: c.line,
+                }}
+              >
+                <Row>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+                    <View
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 10,
+                        backgroundColor: tint + "18",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Ionicons name="calendar-outline" size={16} color={tint} />
+                    </View>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <T size={12.5} weight="semi" numberOfLines={1}>
+                        {task.name}
+                      </T>
+                      <T size={9.5} color={c.muted2} numberOfLines={1}>
+                        A cada {task.intervalMonths} {task.intervalMonths === 1 ? "mês" : "meses"} ·
+                        última {formatDate(task.lastDate)}
+                      </T>
+                      <T size={10.5} weight="semi" color={tint}>
+                        {info && progress
+                          ? info.overdue
+                            ? info.label
+                            : `Próxima em ${formatDate(progress.next)}`
+                          : "Sem data"}
+                      </T>
+                    </View>
+                  </View>
+                  <Pressable onPress={() => editTime(task)} hitSlop={8} style={{ padding: 4 }}>
+                    <Ionicons name="create-outline" size={15} color={c.muted} />
+                  </Pressable>
+                </Row>
+                <View style={{ marginTop: 9 }}>
+                  <Bar pct={progress?.pct ?? 0} color={tint} height={5} />
+                </View>
+                <Row style={{ marginTop: 9, justifyContent: "flex-start", gap: 8 }}>
+                  <Btn
+                    title="Troquei"
+                    icon="checkmark-circle-outline"
+                    small
+                    variant="ghost"
+                    onPress={() => markTimeDone(task)}
+                  />
+                  <Btn
+                    title="Apagar"
+                    icon="trash-outline"
+                    small
+                    variant="danger"
+                    onPress={() => void confirmRemoveTime(task)}
+                  />
+                </Row>
+              </View>
+            );
+          })
+        )}
+
+        <Btn
+          title="Adicionar manutenção"
+          icon="add"
+          variant="soft"
+          small
+          onPress={openTime}
+          style={{ marginTop: 12 }}
+        />
+      </Card>
 
       <Sheet
         visible={newOpen}
@@ -988,6 +1237,103 @@ export default function Moto() {
             A cada mês pago, o app soma uma parcela e recalcula quantas faltam.
           </T>
           <Btn title="Salvar parcela" icon="checkmark" onPress={saveInst} />
+        </View>
+      </Sheet>
+
+      <Sheet
+        visible={timeOpen}
+        onClose={() => {
+          setTimeOpen(false);
+          setTimeEditing(null);
+        }}
+        title={timeEditing ? "Editar manutenção" : "Manutenção por tempo"}
+        subtitle="Para óleo e revisões que vencem pelo calendário"
+      >
+        <View style={{ gap: 14 }}>
+          <View>
+            <Label>O que vence</Label>
+            <Row style={{ gap: 7, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+              {TIME_SUGGESTIONS.map((s) => (
+                <Chip
+                  key={s.name}
+                  label={s.name}
+                  active={timeForm.name === s.name}
+                  onPress={() =>
+                    setTimeForm({
+                      ...timeForm,
+                      name: s.name,
+                      intervalMonths: String(s.months),
+                      key: s.key,
+                    })
+                  }
+                  small
+                />
+              ))}
+            </Row>
+            <Field
+              value={timeForm.name}
+              onChangeText={(v) => setTimeForm({ ...timeForm, name: v, key: "" })}
+              placeholder="Ou descreva a manutenção"
+              style={{ marginTop: 8 }}
+            />
+          </View>
+
+          <Row style={{ gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="A cada (meses)"
+                value={timeForm.intervalMonths}
+                onChangeText={(v) => setTimeForm({ ...timeForm, intervalMonths: v })}
+                keyboardType="number-pad"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Última vez"
+                value={timeForm.lastDate}
+                onChangeText={(v) => setTimeForm({ ...timeForm, lastDate: v })}
+                placeholder="DD/MM/AAAA"
+                keyboardType="numbers-and-punctuation"
+              />
+            </View>
+          </Row>
+
+          <Row style={{ gap: 7, flexWrap: "wrap", justifyContent: "flex-start" }}>
+            {[3, 6, 12, 24].map((m) => (
+              <Chip
+                key={m}
+                label={`${m} meses`}
+                active={timeForm.intervalMonths === String(m)}
+                onPress={() => setTimeForm({ ...timeForm, intervalMonths: String(m) })}
+                small
+              />
+            ))}
+            <Chip
+              label="Hoje"
+              onPress={() => setTimeForm({ ...timeForm, lastDate: formatDate(todayIso()) })}
+              small
+            />
+          </Row>
+
+          <T size={10} color={c.muted2} style={{ lineHeight: 15 }}>
+            Se a última troca foi há mais tempo, coloque a data real. O app calcula a próxima e avisa
+            7 dias antes.
+          </T>
+
+          <Btn
+            title={timeEditing ? "Salvar manutenção" : "Adicionar manutenção"}
+            icon="checkmark"
+            onPress={saveTime}
+          />
+          {timeEditing ? (
+            <Btn
+              title="Apagar manutenção"
+              icon="trash-outline"
+              variant="danger"
+              small
+              onPress={() => void confirmRemoveTime(timeEditing)}
+            />
+          ) : null}
         </View>
       </Sheet>
     </Screen>

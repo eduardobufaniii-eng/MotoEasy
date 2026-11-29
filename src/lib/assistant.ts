@@ -4,6 +4,7 @@ import { installmentInfo } from "./reminders";
 import { partState } from "./parts";
 import { parseSpoken } from "./voice";
 import { fuelStats } from "./fuel";
+import { dueInfo, formatDate } from "./dates";
 import type { AppState, FuelLog, ProfileMode, Shift, TxType, Vehicle } from "./types";
 
 const DAY = 86_400_000;
@@ -141,6 +142,20 @@ const HELP = [
   "• “Como estão as peças?” / “Quando vence a parcela?”",
 ].join("\n");
 
+const HELP_PERSONAL = [
+  "Eu entendo frases curtas e compridas. Exemplos:",
+  "• “Gastei 80 de luz”",
+  "• “Recebi 300 de aluguel”",
+  "• “Abasteci 20 litros, 150 reais, odômetro 45200”",
+  "• “Rodei 120 km hoje”",
+  "• “Quanto gastei esse mês?”",
+  "• “Qual minha média de combustível?”",
+  "• “Quanto tenho de contas em aberto?”",
+  "• “Quando vence o documento da moto?”",
+  "• “Como estão as peças?” / “Quando vence a parcela?”",
+  "• “Abre as contas” / “Abre o combustível”",
+].join("\n");
+
 export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantReply> {
   const raw = input.trim();
   const t = norm(raw);
@@ -192,11 +207,17 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
       { re: /abastec/, route: "/abastecer", label: "o abastecimento" },
       { re: /combustivel|media|consumo/, route: "/combustivel", label: "o histórico de combustível" },
       { re: /contas|aluguel|agua|luz|vencimento/, route: "/contas", label: "as contas fixas" },
+      { re: /document|crlv|ipva|licenciamento|seguro/, route: "/documentos", label: "os documentos" },
+      { re: /servico|oficina.*histor|histor.*oficina/, route: "/servicos", label: "os serviços" },
       { re: /config|ajuste|tema|letra/, route: "/config", label: "as configurações" },
       { re: /perto|oficina|borracharia|mapa|posto/, route: "/perto", label: "o perto de mim" },
       { re: /viagem|viagens|gps|km.*automatico|automatico.*km/, route: "/viagens", label: "as viagens detectadas" },
       { re: /peca|oleo|parcela|financiamento/, route: "/moto", label: "a moto" },
-      { re: /grana|gasto|lancamento|extrato/, route: "/grana", label: "a grana" },
+      {
+        re: /grana|gasto|lancamento|extrato|financ/,
+        route: "/grana",
+        label: state.settings.mode === "pessoal" ? "as finanças" : "a grana",
+      },
       { re: /turno/, route: "/turnos", label: "os turnos" },
     ];
     const hit = routes.find((r) => r.re.test(t));
@@ -515,6 +536,44 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     };
   }
 
+  if (/(document|crlv|ipva|licenciamento|detran|seguro)/.test(t)) {
+    const docs = state.docs
+      .filter((d) => d.vehicleId === vehicle.id)
+      .map((d) => ({ doc: d, info: dueInfo(d.dueDate) }))
+      .sort((a, b) => (a.info?.days ?? 99999) - (b.info?.days ?? 99999));
+    if (docs.length === 0) {
+      return {
+        text: "Nenhum documento cadastrado. Cadastre CRLV, IPVA, licenciamento e seguro para eu avisar antes do vencimento.",
+        tone: "info",
+        route: "/documentos",
+      };
+    }
+    const late = docs.filter((d) => d.info?.overdue);
+    const next = docs.find((d) => !d.info?.overdue);
+    const lines = docs
+      .slice(0, 4)
+      .map(
+        (d) =>
+          `• ${d.doc.name}: ${formatDate(d.doc.dueDate)}${
+            d.info ? ` (${d.info.label})` : ""
+          }`
+      )
+      .join("\n");
+    return {
+      text: `${
+        late.length > 0
+          ? `${late.length} documento${late.length === 1 ? "" : "s"} atrasado${
+              late.length === 1 ? "" : "s"
+            }.\n`
+          : next
+          ? `Próximo vencimento: ${next.doc.name} em ${formatDate(next.doc.dueDate)}.\n`
+          : ""
+      }${lines}`,
+      tone: late.length > 0 ? "alert" : "info",
+      route: "/documentos",
+    };
+  }
+
   if (/(parcela|financiamento|prestacao|vence|vencimento)/.test(t)) {
     const inst = installmentInfo(vehicle);
     if (!inst) return { text: "Não tem parcela configurada para essa moto.", tone: "info" };
@@ -553,11 +612,16 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
 
   if (/(ganhei|ganho|ganhos|entrou|fiz|recebi)/.test(t)) {
     const v = sumTx(state, p, "in", tag);
+    const personal = state.settings.mode === "pessoal";
     return {
       text:
         v > 0
-          ? `Você ganhou ${money(v)} ${p.label}.`
-          : `Nenhum ganho ${p.label}.`,
+          ? personal
+            ? `Entrou ${money(v)} ${p.label}.`
+            : `Você ganhou ${money(v)} ${p.label}.`
+          : personal
+            ? `Nenhuma entrada ${p.label}.`
+            : `Nenhum ganho ${p.label}.`,
       tone: "info",
     };
   }
@@ -565,8 +629,11 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
   if (/(sobrou|sobra|tenho|ficou|lucro|deu no total|total)/.test(t)) {
     const inc = sumTx(state, p, "in");
     const exp = sumTx(state, p, "out");
+    const personal = state.settings.mode === "pessoal";
     return {
-      text: `${cap(p.label)}: ${money(inc)} de ganhos − ${money(exp)} de gastos = ${brl(inc - exp)}.`,
+      text: `${cap(p.label)}: ${money(inc)} de ${
+        personal ? "entradas" : "ganhos"
+      } − ${money(exp)} de gastos = ${brl(inc - exp)}.`,
       tone: inc - exp >= 0 ? "ok" : "alert",
     };
   }
@@ -578,5 +645,5 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     };
   }
 
-  return { text: HELP, tone: "info" };
+  return { text: state.settings.mode === "pessoal" ? HELP_PERSONAL : HELP, tone: "info" };
 }

@@ -43,6 +43,7 @@ export default function Grana() {
   const [expanded, setExpanded] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [editing, setEditing] = useState<Tx | null>(null);
+  const personal = state.settings.mode === "pessoal";
 
   const month = monthStats(state);
 
@@ -82,7 +83,7 @@ export default function Grana() {
   return (
     <Screen>
       <PageHeader
-        title="Grana"
+        title={personal ? "Finanças" : "Grana"}
         subtitle={
           new Date()
             .toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
@@ -127,16 +128,23 @@ export default function Grana() {
             <T size={10.5} color={c.muted}>
               − {money(month.exp)}
             </T>
-            <T size={10} color={c.muted2}>
-              {month.km} km
-            </T>
+            {personal ? null : (
+              <T size={10} color={c.muted2}>
+                {month.km} km
+              </T>
+            )}
           </View>
         </Row>
       </Card>
 
       <Row style={{ gap: 7, marginTop: 12, justifyContent: "flex-start" }}>
         <Chip label="Tudo" active={filter === "all"} onPress={() => setFilter("all")} small />
-        <Chip label="Ganhos" active={filter === "in"} onPress={() => setFilter("in")} small />
+        <Chip
+          label={personal ? "Entradas" : "Ganhos"}
+          active={filter === "in"}
+          onPress={() => setFilter("in")}
+          small
+        />
         <Chip label="Gastos" active={filter === "out"} onPress={() => setFilter("out")} small />
       </Row>
 
@@ -178,8 +186,9 @@ export default function Grana() {
 
       <TxSheet
         visible={sheet || editing !== null}
-        type={editing?.type ?? "in"}
+        type={editing?.type ?? (personal ? "out" : "in")}
         editTx={editing}
+        personal={personal}
         onClose={() => {
           setSheet(false);
           setEditing(null);

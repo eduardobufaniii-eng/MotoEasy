@@ -137,6 +137,50 @@ export type Part = {
   updatedAt?: string;
 };
 
+export type DocKind = "crlv" | "ipva" | "licenciamento" | "seguro" | "outro";
+
+/** Documento da moto com vencimento (CRLV, IPVA, seguro...). */
+export type VehicleDoc = {
+  id: string;
+  vehicleId: string;
+  kind: DocKind;
+  name: string;
+  /** data de vencimento em AAAA-MM-DD */
+  dueDate: string;
+  amount?: number;
+  note?: string | null;
+  updatedAt?: string;
+};
+
+/** Manutenção que vence por tempo, para quem roda pouco. */
+export type TimeTask = {
+  id: string;
+  vehicleId: string;
+  /** "oleo" liga a tarefa à troca de óleo por km */
+  key?: string | null;
+  name: string;
+  intervalMonths: number;
+  /** última troca em AAAA-MM-DD */
+  lastDate: string;
+  updatedAt?: string;
+};
+
+/** Serviço feito na oficina, com valor e km. */
+export type ServiceLog = {
+  id: string;
+  vehicleId: string;
+  /** data do serviço em AAAA-MM-DD */
+  date: string;
+  service: string;
+  shop?: string | null;
+  km: number;
+  amount: number;
+  note?: string | null;
+  /** lançamento de gasto criado junto com o serviço */
+  txId?: string | null;
+  updatedAt?: string;
+};
+
 export type AppState = {
   vehicles: Vehicle[];
   activeVehicle: string;
@@ -146,6 +190,9 @@ export type AppState = {
   bills: Bill[];
   fuelLogs: FuelLog[];
   trips: Trip[];
+  docs: VehicleDoc[];
+  timeTasks: TimeTask[];
+  services: ServiceLog[];
   activeShift: ActiveShift | null;
   settings: Settings;
 };
@@ -159,6 +206,14 @@ export const PLATFORMS = [
   { name: "Loggi", color: "#00B2FF" },
   { name: "Particular", color: "#3DFF8B" },
   { name: "Gorjeta", color: "#B388FF" },
+];
+
+/** Entradas de quem usa o app no modo pessoal (sem corridas). */
+export const PERSONAL_INCOME = [
+  { name: "Entrada", color: "#3DFF8B" },
+  { name: "Venda", color: "#B388FF" },
+  { name: "Reembolso", color: "#7FB2FF" },
+  { name: "Outros", color: "#7E9186" },
 ];
 
 export const EXPENSES = [
@@ -193,6 +248,7 @@ export const WAKE_PHRASES: { id: WakePhrase; label: string; spoken: string }[] =
 ];
 
 export const platformColor = (name: string) =>
-  [...PLATFORMS, ...EXPENSES].find((p) => p.name === name)?.color ?? "#7E9186";
+  [...PLATFORMS, ...PERSONAL_INCOME, ...EXPENSES].find((p) => p.name === name)?.color ?? "#7E9186";
 
-export const isIncomeTag = (tag: string) => PLATFORMS.some((p) => p.name === tag);
+export const isIncomeTag = (tag: string) =>
+  PLATFORMS.some((p) => p.name === tag) || PERSONAL_INCOME.some((p) => p.name === tag);

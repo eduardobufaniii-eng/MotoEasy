@@ -18,15 +18,19 @@ import type {
   FuelLog,
   Part,
   ProfileMode,
+  ServiceLog,
   Settings,
   Shift,
   ShiftSource,
+  TimeTask,
   Trip,
   Tx,
   TxType,
   Vehicle,
+  VehicleDoc,
 } from "./types";
 import { makePart, type PartDef } from "./parts";
+import { todayIso } from "./dates";
 import { syncReminders } from "./reminders";
 import { clearRemote, syncNow as runSync } from "./sync";
 import { useTheme } from "./theme";
@@ -81,6 +85,36 @@ type Ctx = {
   removeBill: (id: string) => void;
   payBill: (id: string) => void;
   unpayBill: (id: string) => void;
+  addDoc: (input: {
+    vehicleId: string;
+    kind: VehicleDoc["kind"];
+    name: string;
+    dueDate: string;
+    amount?: number;
+    note?: string;
+  }) => void;
+  updateDoc: (id: string, patch: Partial<VehicleDoc>) => void;
+  removeDoc: (id: string) => void;
+  addTimeTask: (input: {
+    vehicleId: string;
+    key?: string | null;
+    name: string;
+    intervalMonths: number;
+    lastDate: string;
+  }) => void;
+  updateTimeTask: (id: string, patch: Partial<TimeTask>) => void;
+  removeTimeTask: (id: string) => void;
+  addService: (input: {
+    vehicleId: string;
+    date: string;
+    service: string;
+    shop?: string;
+    km: number;
+    amount: number;
+    note?: string;
+  }) => void;
+  updateService: (id: string, patch: Partial<ServiceLog>) => void;
+  removeService: (id: string) => void;
   addFuelLog: (input: {
     amount: number;
     liters: number;
@@ -106,6 +140,13 @@ type Ctx = {
 const StoreCtx = createContext<Ctx | null>(null);
 
 const nowIso = () => new Date().toISOString();
+
+/** Meio-dia local da data: o lançamento não muda de dia por causa de fuso. */
+const tsOfDate = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return nowIso();
+  return new Date(y, m - 1, d, 12, 0, 0, 0).toISOString();
+};
 
 const monthKeyOf = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -378,7 +419,12 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         let next: AppState = { ...s, tx: [tx, ...s.tx] };
         let autoStarted = false;
 
-        if (tx.type === "in" && s.settings.autoShift && !s.activeShift) {
+        if (
+          tx.type === "in" &&
+          s.settings.autoShift &&
+          !s.activeShift &&
+          s.settings.mode !== "pessoal"
+        ) {
           const v = s.vehicles.find((x) => x.id === s.activeVehicle) ?? s.vehicles[0];
           next = {
             ...next,
@@ -527,7 +573,22 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         const vehicles = s.vehicles.map((v) =>
           v.id === s.activeVehicle ? { ...v, ...patch, updatedAt: nowIso() } : v
         );
-        commit({ ...s, vehicles });
+        // Trocar o óleo pelo km também reinicia a manutenção por tempo.
+        let timeTasks = s.timeTasks;
+        if (patch.oilLastKm !== undefined) {
+          const current = s.vehicles.find((v) => v.id === s.activeVehicle);
+          const changed =
+            current && Math.round(patch.oilLastKm) !== Math.round(current.oilLastKm);
+          if (changed && s.timeTasks.some((t) => t.vehicleId === s.activeVehicle && t.key === "oleo")) {
+            timeTasks = s.timeTasks.map((t) =>
+              t.vehicleId === s.activeVehicle && t.key === "oleo"
+                ? { ...t, lastDate: todayIso(), updatedAt: nowIso() }
+                : t
+            );
+            void repo.saveTimeTasks(db, timeTasks);
+          }
+        }
+        commit({ ...s, vehicles, timeTasks });
         const touched = vehicles.find((v) => v.id === s.activeVehicle);
         if (touched) void repo.saveVehicle(db, touched);
       },
@@ -601,7 +662,12 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         const s = ref.current;
         const db = handle();
         if (!s || !db) return;
-        const settings = { ...s.settings, mode };
+        // No modo pessoal não existe turno: desliga o início automático para
+        // uma entrada não abrir um turno escondido.
+        const settings =
+          mode === "pessoal"
+            ? { ...s.settings, mode, autoShift: false }
+            : { ...s.settings, mode };
         commit({ ...s, settings });
         void repo.saveSettings(db, settings);
       },
@@ -729,6 +795,221 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         });
         if (bill.txId) void repo.deleteTxRow(db, bill.txId);
         void repo.saveBills(db, bills);
+      },
+
+      addDoc: (input) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const doc: VehicleDoc = {
+          id: uid(),
+          vehicleId: input.vehicleId,
+          kind: input.kind,
+          name: input.name.trim() || "Documento",
+          dueDate: input.dueDate,
+          amount:
+            input.amount && input.amount > 0
+              ? Math.round(Math.max(0, input.amount) * 100) / 100
+              : undefined,
+          note: input.note?.trim() || null,
+          updatedAt: nowIso(),
+        };
+        const docs = [...s.docs, doc];
+        commit({ ...s, docs });
+        void repo.saveDocs(db, docs);
+      },
+
+      updateDoc: (id, patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const docs = s.docs.map((d) =>
+          d.id === id
+            ? {
+                ...d,
+                ...patch,
+                name: patch.name !== undefined ? patch.name.trim() || d.name : d.name,
+                amount:
+                  patch.amount !== undefined
+                    ? patch.amount > 0
+                      ? Math.round(Math.max(0, patch.amount) * 100) / 100
+                      : undefined
+                    : d.amount,
+                note: patch.note !== undefined ? patch.note?.trim() || null : d.note,
+                updatedAt: nowIso(),
+              }
+            : d
+        );
+        commit({ ...s, docs });
+        void repo.saveDocs(db, docs);
+      },
+
+      removeDoc: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const docs = s.docs.filter((d) => d.id !== id);
+        commit({ ...s, docs });
+        void repo.saveDocs(db, docs);
+      },
+
+      addTimeTask: (input) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const task: TimeTask = {
+          id: uid(),
+          vehicleId: input.vehicleId,
+          key: input.key ?? null,
+          name: input.name.trim() || "Manutenção",
+          intervalMonths: Math.max(1, Math.round(input.intervalMonths)),
+          lastDate: input.lastDate,
+          updatedAt: nowIso(),
+        };
+        const timeTasks = [...s.timeTasks, task];
+        commit({ ...s, timeTasks });
+        void repo.saveTimeTasks(db, timeTasks);
+      },
+
+      updateTimeTask: (id, patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const timeTasks = s.timeTasks.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                ...patch,
+                name: patch.name !== undefined ? patch.name.trim() || t.name : t.name,
+                intervalMonths:
+                  patch.intervalMonths !== undefined
+                    ? Math.max(1, Math.round(patch.intervalMonths))
+                    : t.intervalMonths,
+                updatedAt: nowIso(),
+              }
+            : t
+        );
+        commit({ ...s, timeTasks });
+        void repo.saveTimeTasks(db, timeTasks);
+      },
+
+      removeTimeTask: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const timeTasks = s.timeTasks.filter((t) => t.id !== id);
+        commit({ ...s, timeTasks });
+        void repo.saveTimeTasks(db, timeTasks);
+      },
+
+      addService: (input) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const amount = Math.round(Math.max(0, input.amount) * 100) / 100;
+        const service: ServiceLog = {
+          id: uid(),
+          vehicleId: input.vehicleId,
+          date: input.date,
+          service: input.service.trim() || "Serviço",
+          shop: input.shop?.trim() || null,
+          km: Math.max(0, Math.round(input.km)),
+          amount,
+          note: input.note?.trim() || null,
+          txId: null,
+          updatedAt: nowIso(),
+        };
+        let tx = s.tx;
+        if (amount > 0) {
+          const entry: Tx = {
+            id: uid(),
+            type: "out",
+            amount,
+            tag: "Manutenção",
+            ts: tsOfDate(service.date),
+            note: service.service,
+            updatedAt: nowIso(),
+          };
+          service.txId = entry.id;
+          tx = [entry, ...s.tx];
+          void repo.saveTx(db, entry);
+        }
+        const services = [service, ...s.services];
+        commit({ ...s, services, tx });
+        void repo.saveServices(db, services);
+      },
+
+      updateService: (id, patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const current = s.services.find((x) => x.id === id);
+        if (!current) return;
+        const next: ServiceLog = {
+          ...current,
+          ...patch,
+          service: patch.service !== undefined ? patch.service.trim() || current.service : current.service,
+          shop: patch.shop !== undefined ? patch.shop?.trim() || null : current.shop,
+          km: patch.km !== undefined ? Math.max(0, Math.round(patch.km)) : current.km,
+          amount:
+            patch.amount !== undefined
+              ? Math.round(Math.max(0, patch.amount) * 100) / 100
+              : current.amount,
+          note: patch.note !== undefined ? patch.note?.trim() || null : current.note,
+          date: patch.date ?? current.date,
+          updatedAt: nowIso(),
+        };
+        let tx = s.tx;
+        const linked = current.txId ? s.tx.find((t) => t.id === current.txId) : undefined;
+        if (next.amount > 0) {
+          if (linked) {
+            const entry: Tx = {
+              ...linked,
+              amount: next.amount,
+              note: next.service,
+              ts: tsOfDate(next.date),
+              updatedAt: nowIso(),
+            };
+            next.txId = linked.id;
+            tx = s.tx.map((t) => (t.id === linked.id ? entry : t));
+            void repo.saveTx(db, entry);
+          } else {
+            const entry: Tx = {
+              id: uid(),
+              type: "out",
+              amount: next.amount,
+              tag: "Manutenção",
+              ts: tsOfDate(next.date),
+              note: next.service,
+              updatedAt: nowIso(),
+            };
+            next.txId = entry.id;
+            tx = [entry, ...s.tx];
+            void repo.saveTx(db, entry);
+          }
+        } else {
+          next.txId = null;
+          if (linked) {
+            tx = s.tx.filter((t) => t.id !== linked.id);
+            void repo.deleteTxRow(db, linked.id);
+          }
+        }
+        const services = s.services.map((x) => (x.id === id ? next : x));
+        commit({ ...s, services, tx });
+        void repo.saveServices(db, services);
+      },
+
+      removeService: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const gone = s.services.find((x) => x.id === id);
+        if (!gone) return;
+        const services = s.services.filter((x) => x.id !== id);
+        const linked = gone.txId ? s.tx.find((t) => t.id === gone.txId) : undefined;
+        commit({ ...s, services, tx: linked ? s.tx.filter((t) => t.id !== linked.id) : s.tx });
+        if (linked) void repo.deleteTxRow(db, linked.id);
+        void repo.saveServices(db, services);
       },
 
       addFuelLog: (input) => {

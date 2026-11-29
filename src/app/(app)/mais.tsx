@@ -83,6 +83,23 @@ export default function Mais() {
   const { show } = useToast();
   const { confirm, notify } = useConfirm();
   const router = useRouter();
+  const personal = state.settings.mode === "pessoal";
+
+  const plans = personal
+    ? PLANS.map((p) => ({
+        ...p,
+        features: p.features.filter(
+          (f) =>
+            f !== "Turnos e fechamento automático" &&
+            f !== "Painel do dia e meta" &&
+            f !== "Início automático por app" &&
+            f !== "Ganhos por notificação (beta)" &&
+            f !== "Onde rende mais por horário e região" &&
+            f !== "Calculadora “Aceito essa corrida?”" &&
+            f !== "Fechamento mensal para MEI"
+        ),
+      }))
+    : PLANS;
 
   const [fuelOn, setFuelOn] = useState(false);
   const [fuelBusy, setFuelBusy] = useState(false);
@@ -119,7 +136,7 @@ export default function Mais() {
     const rows = state.tx.map((t) =>
       [
         new Date(t.ts).toLocaleString("pt-BR"),
-        t.type === "in" ? "ganho" : "gasto",
+        t.type === "in" ? (personal ? "entrada" : "ganho") : "gasto",
         t.tag,
         String(t.amount).replace(".", ","),
         (t.note ?? "").replace(/;/g, ","),
@@ -138,8 +155,9 @@ export default function Mais() {
   const confirmWipe = async () => {
     const ok = await confirm({
       title: "Apagar todos os dados?",
-      message:
-        "Isso apaga lançamentos, turnos, peças, contas fixas, abastecimentos e viagens deste aparelho. Não dá para desfazer.",
+      message: personal
+        ? "Isso apaga lançamentos, peças, contas fixas, abastecimentos, documentos e serviços deste aparelho. Não dá para desfazer."
+        : "Isso apaga lançamentos, turnos, peças, contas fixas, abastecimentos e viagens deste aparelho. Não dá para desfazer.",
       confirmLabel: "Apagar tudo",
       tone: "danger",
       icon: "warning-outline",
@@ -175,6 +193,55 @@ export default function Mais() {
     });
     if (ok) void signOut();
   };
+
+  const menu = [
+    {
+      icon: "settings-outline" as const,
+      title: "Configurações",
+      desc: "Modo entregador ou pessoal, tema, letras grandes, voz e conta",
+      route: "/config",
+    },
+    {
+      icon: "receipt-outline" as const,
+      title: "Contas fixas",
+      desc: "Aluguel, água, luz e vencimentos do mês",
+      route: "/contas",
+    },
+    {
+      icon: "water-outline" as const,
+      title: "Combustível",
+      desc: "Média real de km/l e histórico de abastecimentos",
+      route: "/combustivel",
+    },
+    {
+      icon: "document-text-outline" as const,
+      title: "Documentos e vencimentos",
+      desc: "CRLV, IPVA, licenciamento e seguro com aviso",
+      route: "/documentos",
+    },
+    {
+      icon: "construct-outline" as const,
+      title: "Histórico de serviços",
+      desc: "Oficina, serviço, km e valor de cada manutenção",
+      route: "/servicos",
+    },
+    {
+      icon: "location-outline" as const,
+      title: "Perto de mim",
+      desc: "Borracharia, oficina, posto e autopeças no mapa",
+      route: "/perto",
+    },
+    ...(personal
+      ? []
+      : [
+          {
+            icon: "navigate-outline" as const,
+            title: "Viagens detectadas",
+            desc: "Km que o GPS contou sozinho, para confirmar",
+            route: "/viagens",
+          },
+        ]),
+  ];
 
   return (
     <Screen>
@@ -226,10 +293,14 @@ export default function Mais() {
             </View>
             <View>
               <T size={13} weight="semi" numberOfLines={1}>
-                {session?.email ?? "Motoboy"}
+                {session?.email ?? (personal ? "Minha moto" : "Motoboy")}
               </T>
               <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                {configured ? "Conta na nuvem" : "Modo local · só neste celular"}
+                {configured
+                  ? "Conta na nuvem"
+                  : personal
+                    ? "Modo pessoal · só neste celular"
+                    : "Modo local · só neste celular"}
               </T>
             </View>
           </View>
@@ -242,38 +313,7 @@ export default function Mais() {
 
       <Card style={{ marginTop: 12 }}>
         <Label>Menu do app</Label>
-        {[
-          {
-            icon: "settings-outline" as const,
-            title: "Configurações",
-            desc: "Modo entregador ou pessoal, tema, letras grandes, voz e conta",
-            route: "/config",
-          },
-          {
-            icon: "receipt-outline" as const,
-            title: "Contas fixas",
-            desc: "Aluguel, água, luz e vencimentos do mês",
-            route: "/contas",
-          },
-          {
-            icon: "water-outline" as const,
-            title: "Combustível",
-            desc: "Média real de km/l e histórico de abastecimentos",
-            route: "/combustivel",
-          },
-          {
-            icon: "location-outline" as const,
-            title: "Perto de mim",
-            desc: "Borracharia, oficina, posto e autopeças no mapa",
-            route: "/perto",
-          },
-          {
-            icon: "navigate-outline" as const,
-            title: "Viagens detectadas",
-            desc: "Km que o GPS contou sozinho, para confirmar",
-            route: "/viagens",
-          },
-        ].map((item, i) => (
+        {menu.map((item, i) => (
           <View key={item.route}>
             {i > 0 ? <Divider style={{ marginVertical: 2 }} /> : null}
             <Pressable
@@ -448,7 +488,7 @@ export default function Mais() {
             <Badge text="Grátis" color={c.accent} />
           </Row>
         </Card>
-        {PLANS.map((p) => (
+        {plans.map((p) => (
           <Card
             key={p.name}
             tone={p.accent ? "accent" : undefined}
@@ -519,33 +559,37 @@ export default function Mais() {
             }
           />
           <Btn
-            title={`Ganhos (${inCount})`}
+            title={personal ? `Entradas (${inCount})` : `Ganhos (${inCount})`}
             icon="arrow-down-outline"
             small
             variant="ghost"
             disabled={inCount === 0}
             onPress={() =>
               void confirmClear(
-                "Apagar ganhos",
-                `Vai apagar ${inCount} lançamento${inCount === 1 ? "" : "s"} de ganho.`,
+                personal ? "Apagar entradas" : "Apagar ganhos",
+                `Vai apagar ${inCount} lançamento${inCount === 1 ? "" : "s"} de ${
+                  personal ? "entrada" : "ganho"
+                }.`,
                 () => clearTx("in")
               )
             }
           />
-          <Btn
-            title={`Turnos (${state.shifts.length})`}
-            icon="time-outline"
-            small
-            variant="ghost"
-            disabled={state.shifts.length === 0 && !state.activeShift}
-            onPress={() =>
-              void confirmClear(
-                "Apagar turnos",
-                "Vai apagar o histórico de turnos e encerrar o turno em andamento, se tiver.",
-                clearShifts
-              )
-            }
-          />
+          {personal ? null : (
+            <Btn
+              title={`Turnos (${state.shifts.length})`}
+              icon="time-outline"
+              small
+              variant="ghost"
+              disabled={state.shifts.length === 0 && !state.activeShift}
+              onPress={() =>
+                void confirmClear(
+                  "Apagar turnos",
+                  "Vai apagar o histórico de turnos e encerrar o turno em andamento, se tiver.",
+                  clearShifts
+                )
+              }
+            />
+          )}
           <Btn
             title={`Peças (${partsCount})`}
             icon="construct-outline"
@@ -565,7 +609,8 @@ export default function Mais() {
         <Row>
           <View style={{ flex: 1 }}>
             <T size={12} weight="semi">
-              {state.tx.length} lançamentos · {state.shifts.length} turnos
+              {state.tx.length} lançamento{state.tx.length === 1 ? "" : "s"}
+              {personal ? "" : ` · ${state.shifts.length} turnos`}
             </T>
             <T size={10} color={c.muted} style={{ marginTop: 2 }}>
               {money(state.tx.reduce((a, t) => a + (t.type === "in" ? t.amount : -t.amount), 0))} no
@@ -578,7 +623,7 @@ export default function Mais() {
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.3.4
+          No Corre! v0.3.5
         </T>
         <T size={9.5} color={c.muted2}>
           Feito para quem roda — e para quem só cuida da moto

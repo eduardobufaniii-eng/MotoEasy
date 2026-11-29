@@ -6,11 +6,14 @@ import {
   type Bill,
   type FuelLog,
   type Part,
+  type ServiceLog,
   type Settings,
   type Shift,
+  type TimeTask,
   type Trip,
   type Tx,
   type Vehicle,
+  type VehicleDoc,
 } from "./types";
 import { keyOf } from "./format";
 
@@ -280,6 +283,17 @@ export async function seedDemo(db: SQLite.SQLiteDatabase) {
   await db.runAsync("INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', ?)", String(n + 3));
 }
 
+function readList<T>(meta: Record<string, string>, key: string): T[] {
+  const raw = meta[key];
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function loadState(
   db: SQLite.SQLiteDatabase,
   opts: { demo?: boolean } = {}
@@ -327,35 +341,12 @@ export async function loadState(
     }
   }
 
-  let bills: Bill[] = [];
-  if (meta.bills) {
-    try {
-      const parsed = JSON.parse(meta.bills);
-      if (Array.isArray(parsed)) bills = parsed;
-    } catch {
-      bills = [];
-    }
-  }
-
-  let fuelLogs: FuelLog[] = [];
-  if (meta.fuel_logs) {
-    try {
-      const parsed = JSON.parse(meta.fuel_logs);
-      if (Array.isArray(parsed)) fuelLogs = parsed;
-    } catch {
-      fuelLogs = [];
-    }
-  }
-
-  let trips: Trip[] = [];
-  if (meta.trips) {
-    try {
-      const parsed = JSON.parse(meta.trips);
-      if (Array.isArray(parsed)) trips = parsed;
-    } catch {
-      trips = [];
-    }
-  }
+  const bills = readList<Bill>(meta, "bills");
+  const fuelLogs = readList<FuelLog>(meta, "fuel_logs");
+  const trips = readList<Trip>(meta, "trips");
+  const docs = readList<VehicleDoc>(meta, "docs");
+  const timeTasks = readList<TimeTask>(meta, "time_tasks");
+  const services = readList<ServiceLog>(meta, "services");
 
   const mappedVehicles = vehicles.map((r) => ({
     id: r.id,
@@ -422,6 +413,9 @@ export async function loadState(
     bills,
     fuelLogs,
     trips,
+    docs,
+    timeTasks,
+    services,
     activeShift,
     settings,
   };
@@ -437,6 +431,18 @@ export async function saveFuelLogs(db: SQLite.SQLiteDatabase, logs: FuelLog[]) {
 
 export async function saveTrips(db: SQLite.SQLiteDatabase, trips: Trip[]) {
   await setMeta(db, "trips", JSON.stringify(trips));
+}
+
+export async function saveDocs(db: SQLite.SQLiteDatabase, docs: VehicleDoc[]) {
+  await setMeta(db, "docs", JSON.stringify(docs));
+}
+
+export async function saveTimeTasks(db: SQLite.SQLiteDatabase, tasks: TimeTask[]) {
+  await setMeta(db, "time_tasks", JSON.stringify(tasks));
+}
+
+export async function saveServices(db: SQLite.SQLiteDatabase, services: ServiceLog[]) {
+  await setMeta(db, "services", JSON.stringify(services));
 }
 
 export async function saveTx(db: SQLite.SQLiteDatabase, tx: Tx) {

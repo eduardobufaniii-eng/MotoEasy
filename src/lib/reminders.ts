@@ -2,8 +2,9 @@ import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { AppState, Part, Vehicle } from "./types";
+import type { AppState, Part, TimeTask, Vehicle, VehicleDoc } from "./types";
 import { partState, vehicleOilPart } from "./parts";
+import { addDays, dueInfo, formatDate, timeProgress } from "./dates";
 
 const SENT_KEY = "corre.reminders.sent.v1";
 const IDS_KEY = "corre.reminders.ids.v1";
@@ -148,10 +149,47 @@ function partAlert(p: Part, km: number) {
   };
 }
 
+function docAlert(d: VehicleDoc, now: Date) {
+  const info = dueInfo(d.dueDate, now);
+  if (!info || info.days > 7) return null;
+  const status = info.overdue ? "late" : "soon";
+  const days = info.days === 0 ? "hoje" : `em ${info.days} dia${info.days === 1 ? "" : "s"}`;
+  return {
+    key: `doc-${d.id}`,
+    status,
+    title: info.overdue ? `Documento atrasado: ${d.name}` : `Documento vence ${days}: ${d.name}`,
+    body: info.overdue
+      ? `Venceu em ${formatDate(d.dueDate)}. Regularize para evitar multa.`
+      : `Vencimento em ${formatDate(d.dueDate)}.`,
+  };
+}
+
+function timeAlert(t: TimeTask, now: Date) {
+  const progress = timeProgress(t.lastDate, t.intervalMonths, now);
+  if (!progress) return null;
+  const info = dueInfo(progress.next, now);
+  if (!info || info.days > 7) return null;
+  const status = info.overdue ? "late" : "soon";
+  const every = `a cada ${t.intervalMonths} ${t.intervalMonths === 1 ? "mês" : "meses"}`;
+  return {
+    key: `time-${t.id}`,
+    status,
+    title: info.overdue ? `Manutenção atrasada: ${t.name}` : `Manutenção vencendo: ${t.name}`,
+    body: `Última em ${formatDate(t.lastDate)}, ${every}. Próxima em ${formatDate(progress.next)}.`,
+  };
+}
+
+const atNine = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 9, 0, 0, 0);
+};
+
 export async function syncReminders(state: AppState, vehicle: Vehicle) {
   if (Platform.OS === "web") return;
 
-  const alerts = state.vehicles.flatMap((v) => {
+  const now = new Date();
+
+  const partAlerts = state.vehicles.flatMap((v) => {
     const parts = state.parts.filter((p) => p.vehicleId === v.id);
     // o óleo vive nos campos da moto; entra como peça virtual se ainda não foi cadastrado
     const withOil = parts.some((p) => p.key === "oleo") ? parts : [...parts, vehicleOilPart(v)];
@@ -164,8 +202,32 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
       .filter((x): x is NonNullable<typeof x> => x !== null);
   });
 
+  const aliasOf = (vehicleId: string) =>
+    state.vehicles.length > 1
+      ? state.vehicles.find((v) => v.id === vehicleId)?.alias ?? null
+      : null;
+
+  const dueAlerts = [
+    ...state.docs.map((d) => {
+      const a = docAlert(d, now);
+      const alias = aliasOf(d.vehicleId);
+      return a && alias ? { ...a, title: `${a.title} · ${alias}` } : a;
+    }),
+    ...state.timeTasks.map((t) => {
+      const a = timeAlert(t, now);
+      const alias = aliasOf(t.vehicleId);
+      return a && alias ? { ...a, title: `${a.title} · ${alias}` } : a;
+    }),
+  ].filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const alerts = [...partAlerts, ...dueAlerts];
+
   const inst = installmentInfo(vehicle);
-  const configured = alerts.length > 0 || inst !== null;
+  const configured =
+    alerts.length > 0 ||
+    inst !== null ||
+    state.docs.length > 0 ||
+    state.timeTasks.length > 0;
   if (!configured) {
     await cancelScheduled();
     return;
@@ -180,23 +242,23 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
   }
 
   const sent = await readSent();
-  const now = Date.now();
+  const nowMs = Date.now();
 
   for (const a of alerts) {
     const prev = sent[a.key];
     const changed = !prev || prev.status !== a.status;
-    const stale = !prev || now - prev.at > 7 * DAY;
+    const stale = !prev || nowMs - prev.at > 7 * DAY;
     if (!changed && !stale) continue;
     await Notifications.scheduleNotificationAsync({
       content: {
         title: a.title,
         body: a.body,
-        data: { kind: "part", partId: a.key },
+        data: { kind: a.key.startsWith("doc-") ? "doc" : a.key.startsWith("time-") ? "time" : "part" },
         ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
       },
       trigger: null,
     });
-    sent[a.key] = { status: a.status, at: now };
+    sent[a.key] = { status: a.status, at: nowMs };
   }
 
   await cancelScheduled();
@@ -210,7 +272,7 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
 
     if (inst.dueToday || inst.overdue) {
       const memo = sent.installment;
-      const already = memo && memo.status === monthKey(new Date()) && now - memo.at < DAY;
+      const already = memo && memo.status === monthKey(new Date()) && nowMs - memo.at < DAY;
       if (!already) {
         await Notifications.scheduleNotificationAsync({
           content: {
@@ -222,13 +284,13 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
           },
           trigger: null,
         });
-        sent.installment = { status: monthKey(new Date()), at: now };
+        sent.installment = { status: monthKey(new Date()), at: nowMs };
       }
     }
 
     if (!inst.paidThisMonth) {
       const threeBefore = new Date(inst.due.getTime() - 3 * DAY);
-      if (threeBefore.getTime() > now) {
+      if (threeBefore.getTime() > nowMs) {
         await schedule(
           {
             title: "Parcela da moto em 3 dias",
@@ -244,7 +306,7 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
           } as Notifications.DateTriggerInput
         );
       }
-      if (inst.due.getTime() > now) {
+      if (inst.due.getTime() > nowMs) {
         await schedule(
           {
             title: "Parcela da moto vence hoje",
@@ -256,6 +318,60 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
           dueTrigger as Notifications.DateTriggerInput
         );
       }
+    }
+  }
+
+  // Documentos: aviso 7 dias antes e no dia do vencimento.
+  for (const doc of state.docs) {
+    const info = dueInfo(doc.dueDate, now);
+    if (!info || info.days < 0 || info.days > 90) continue;
+    for (const offset of [7, 0]) {
+      const when = atNine(addDays(doc.dueDate, -offset));
+      if (when.getTime() <= nowMs) continue;
+      await schedule(
+        {
+          title:
+            offset === 7
+              ? `Documento em 7 dias: ${doc.name}`
+              : `Documento vence hoje: ${doc.name}`,
+          body: `Vencimento em ${formatDate(doc.dueDate)}.`,
+          data: { kind: "doc" },
+          ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
+        },
+        {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: when,
+          ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
+        } as Notifications.DateTriggerInput
+      );
+    }
+  }
+
+  // Manutenção por tempo: aviso 7 dias antes e no dia.
+  for (const task of state.timeTasks) {
+    const progress = timeProgress(task.lastDate, task.intervalMonths, now);
+    if (!progress) continue;
+    const info = dueInfo(progress.next, now);
+    if (!info || info.days < 0 || info.days > 90) continue;
+    for (const offset of [7, 0]) {
+      const when = atNine(addDays(progress.next, -offset));
+      if (when.getTime() <= nowMs) continue;
+      await schedule(
+        {
+          title:
+            offset === 7
+              ? `Manutenção em 7 dias: ${task.name}`
+              : `Manutenção vence hoje: ${task.name}`,
+          body: `A cada ${task.intervalMonths} meses. Última em ${formatDate(task.lastDate)}.`,
+          data: { kind: "time" },
+          ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
+        },
+        {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: when,
+          ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
+        } as Notifications.DateTriggerInput
+      );
     }
   }
 

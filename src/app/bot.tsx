@@ -46,10 +46,25 @@ const SUGGESTIONS = [
   "Abre as contas",
 ];
 
+const SUGGESTIONS_PERSONAL = [
+  "Quanto gastei esse mês?",
+  "Quanto tenho de contas em aberto?",
+  "Qual minha média de combustível?",
+  "Quantos km rodei hoje?",
+  "Quando vence o documento da moto?",
+  "Como estão as peças?",
+  "Rodei 120 km hoje",
+  "Abre as contas",
+];
+
 const WELCOME =
   "Oi! Eu sou o Piloto. Fala ou escreve que eu lanço e respondo sem você precisar procurar no app.\n" +
   "Tenta: “Ganhei 25 no iFood”, “Gastei 50 de gasolina”, “Quanto sobrou hoje?”.\n" +
   "Também entendo frases compridas: “Procura para mim acessórios da minha moto no Mercado Livre e na Shopee”.";
+
+const WELCOME_PERSONAL =
+  "Oi! Eu sou o Piloto. Fala ou escreve que eu lanço e respondo sem você precisar procurar no app.\n" +
+  "Tenta: “Gastei 80 de luz”, “Quanto tenho de contas?”, “Abre o combustível”.";
 
 export default function BotRoute() {
   const store = useStoreMaybe();
@@ -90,7 +105,10 @@ function Bot() {
   } = useStore();
   const speech = useSpeech();
 
-  const [msgs, setMsgs] = useState<Msg[]>([{ id: uid(), role: "bot", text: WELCOME }]);
+  const personal = state.settings.mode === "pessoal";
+  const [msgs, setMsgs] = useState<Msg[]>([
+    { id: uid(), role: "bot", text: personal ? WELCOME_PERSONAL : WELCOME },
+  ]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -341,7 +359,7 @@ function Bot() {
               marginTop: 8,
             }}
           >
-            {SUGGESTIONS.map((s) => (
+            {(personal ? SUGGESTIONS_PERSONAL : SUGGESTIONS).map((s) => (
               <Pressable
                 key={s}
                 onPress={() => void send(s)}

@@ -3,7 +3,7 @@ import { TextInput, View } from "react-native";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { parseAmount } from "@/lib/format";
-import { EXPENSES, PLATFORMS, type Tx, type TxType } from "@/lib/types";
+import { EXPENSES, PERSONAL_INCOME, PLATFORMS, type Tx, type TxType } from "@/lib/types";
 import { Btn, Chip, F, Field, Label, Sheet, T } from "./ui";
 import { useToast } from "./Toast";
 
@@ -12,18 +12,20 @@ export function TxSheet({
   type,
   editTx,
   onClose,
+  personal = false,
 }: {
   visible: boolean;
   type: TxType;
   editTx?: Tx | null;
   onClose: () => void;
+  personal?: boolean;
 }) {
   const { c } = useTheme();
   const { state, addTx, updateTx } = useStore();
   const { show } = useToast();
   const [kind, setKind] = useState<TxType>(type);
   const [amount, setAmount] = useState("");
-  const [tag, setTag] = useState(PLATFORMS[0].name);
+  const [tag, setTag] = useState(personal ? PERSONAL_INCOME[0].name : PLATFORMS[0].name);
   const [note, setNote] = useState("");
 
   // Ajusta os campos na abertura sem efeito: evita render em cascata.
@@ -40,15 +42,15 @@ export function TxSheet({
       } else {
         setKind(type);
         setAmount("");
-        setTag(PLATFORMS[0].name);
+        setTag(personal ? PERSONAL_INCOME[0].name : PLATFORMS[0].name);
         setNote("");
       }
     }
   }
 
-  const options = kind === "in" ? PLATFORMS : EXPENSES;
+  const options = kind === "in" ? (personal ? PERSONAL_INCOME : PLATFORMS) : EXPENSES;
   const activeTag = options.some((o) => o.name === tag) ? tag : options[0].name;
-  const autoHint = kind === "in" && state.settings.autoShift && !state.activeShift;
+  const autoHint = !personal && kind === "in" && state.settings.autoShift && !state.activeShift;
 
   const save = () => {
     const value = parseAmount(amount);
@@ -75,14 +77,18 @@ export function TxSheet({
         editTx
           ? "Editar lançamento"
           : kind === "in"
-            ? "Quanto você ganhou?"
+            ? personal
+              ? "Quanto entrou?"
+              : "Quanto você ganhou?"
             : "Quanto você gastou?"
       }
       subtitle={
         editTx
           ? "Corrija o valor, o tipo ou a observação"
           : kind === "in"
-            ? "Soma no seu dia na hora"
+            ? personal
+              ? "Entra no seu mês"
+              : "Soma no seu dia na hora"
             : "Entra no seu custo"
       }
     >
@@ -99,8 +105,8 @@ export function TxSheet({
         >
           {(
             [
-              { k: "in" as TxType, label: "Ganhei", icon: "arrow-down" },
-              { k: "out" as TxType, label: "Gastei", icon: "arrow-up" },
+              { k: "in" as TxType, label: personal ? "Entrada" : "Ganhei", icon: "arrow-down" },
+              { k: "out" as TxType, label: personal ? "Gasto" : "Gastei", icon: "arrow-up" },
             ] as const
           ).map((opt) => {
             const on = kind === opt.k;
@@ -172,7 +178,13 @@ export function TxSheet({
           label="Observação (opcional)"
           value={note}
           onChangeText={setNote}
-          placeholder={kind === "in" ? "Ex.: corrida longa" : "Ex.: posto Shell"}
+          placeholder={
+            kind === "in"
+              ? personal
+                ? "Ex.: venda da moto antiga"
+                : "Ex.: corrida longa"
+              : "Ex.: posto Shell"
+          }
           maxLength={80}
         />
 
@@ -183,7 +195,15 @@ export function TxSheet({
         ) : null}
 
         <Btn
-          title={editTx ? "Salvar alterações" : kind === "in" ? "Lançar ganho" : "Lançar gasto"}
+          title={
+            editTx
+              ? "Salvar alterações"
+              : kind === "in"
+                ? personal
+                  ? "Lançar entrada"
+                  : "Lançar ganho"
+                : "Lançar gasto"
+          }
           icon="checkmark"
           onPress={save}
         />

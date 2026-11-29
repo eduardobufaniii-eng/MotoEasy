@@ -175,6 +175,10 @@ function FuelNotifier() {
               : "",
         },
       });
+    } else if (data.kind === "doc") {
+      router.push("/documentos");
+    } else if (data.kind === "time") {
+      router.push("/moto");
     } else if (data.kind === "part" || data.kind === "parts" || data.kind === "installment") {
       router.push("/moto");
     }

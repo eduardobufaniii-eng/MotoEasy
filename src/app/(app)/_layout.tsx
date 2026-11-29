@@ -4,17 +4,30 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
+import { useStore } from "@/lib/store";
 import { F } from "@/components/ui";
 import { WakeWord } from "@/components/WakeWord";
 
 export default function AppLayout() {
   const { session } = useAuth();
+  // O store só existe depois da sessão. Sem esta separação, o layout das abas
+  // é montado antes do provider durante o carregamento inicial.
+  if (!session) return null;
+  return <AppTabs />;
+}
+
+function AppTabs() {
+  const { state } = useStore();
   const { c, large } = useTheme();
   const insets = useSafeAreaInsets();
+  const personal = state.settings.mode === "pessoal";
 
-  if (!session) return null;
-
-  const tab = (name: string, title: string, icon: keyof typeof Ionicons.glyphMap, active: keyof typeof Ionicons.glyphMap) => (
+  const tab = (
+    name: string,
+    title: string,
+    icon: keyof typeof Ionicons.glyphMap,
+    active: keyof typeof Ionicons.glyphMap
+  ) => (
     <Tabs.Screen
       name={name}
       options={{
@@ -45,42 +58,44 @@ export default function AppLayout() {
     <>
       <WakeWord />
       <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarHideOnKeyboard: true,
-        tabBarStyle: {
-          backgroundColor: c.panel,
-          borderTopColor: c.line,
-          borderTopWidth: 1,
-          height: 58 + insets.bottom,
-          paddingTop: 7,
-          paddingBottom: insets.bottom + 7,
-        },
-        tabBarActiveTintColor: c.accent,
-        tabBarInactiveTintColor: c.muted2,
-        tabBarLabelStyle: {
-          fontFamily: F.semi,
-          fontSize: large ? 10.5 : 9.5,
-          letterSpacing: 0.1,
-        },
-        tabBarItemStyle: { paddingVertical: 0 },
-      }}
-    >
-      {tab("index", "Painel", "home-outline", "home")}
-      {tab("turnos", "Turnos", "time-outline", "time")}
-      {tab("grana", "Grana", "wallet-outline", "wallet")}
-      {tab("moto", "Moto", "construct-outline", "construct")}
-      {tab("mais", "Mais", "grid-outline", "grid")}
-      {/*
-        No SDK 58, `href: null` esconde a aba mas também redireciona a rota
-        pra primeira aba. Por isso escondemos o botão sem desligar a rota.
-      */}
-      {hidden("contas")}
-      {hidden("combustivel")}
-      {hidden("perto")}
-      {hidden("viagens")}
-      {hidden("config")}
-    </Tabs>
+        screenOptions={{
+          headerShown: false,
+          tabBarHideOnKeyboard: true,
+          tabBarStyle: {
+            backgroundColor: c.panel,
+            borderTopColor: c.line,
+            borderTopWidth: 1,
+            height: 58 + insets.bottom,
+            paddingTop: 7,
+            paddingBottom: insets.bottom + 7,
+          },
+          tabBarActiveTintColor: c.accent,
+          tabBarInactiveTintColor: c.muted2,
+          tabBarLabelStyle: {
+            fontFamily: F.semi,
+            fontSize: large ? 10.5 : 9.5,
+            letterSpacing: 0.1,
+          },
+          tabBarItemStyle: { paddingVertical: 0 },
+        }}
+      >
+        {tab("index", "Painel", "home-outline", "home")}
+        {personal ? hidden("turnos") : tab("turnos", "Turnos", "time-outline", "time")}
+        {tab("grana", personal ? "Finanças" : "Grana", "wallet-outline", "wallet")}
+        {tab("moto", "Moto", "construct-outline", "construct")}
+        {tab("mais", "Mais", "grid-outline", "grid")}
+        {/*
+          No SDK 58, `href: null` esconde a aba mas também redireciona a rota
+          pra primeira aba. Por isso escondemos o botão sem desligar a rota.
+        */}
+        {hidden("contas")}
+        {hidden("combustivel")}
+        {hidden("perto")}
+        {hidden("viagens")}
+        {hidden("config")}
+        {hidden("documentos")}
+        {hidden("servicos")}
+      </Tabs>
     </>
   );
 }

@@ -4,13 +4,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { parseAmount } from "@/lib/format";
-import { EXPENSES, PLATFORMS, type TxType } from "@/lib/types";
+import { EXPENSES, PERSONAL_INCOME, PLATFORMS, type TxType } from "@/lib/types";
 import { parseSpoken } from "@/lib/voice";
 import { holdMic, releaseMic, useSpeech } from "@/lib/useSpeech";
 import { Btn, Card, Chip, F, Label, Sheet, T } from "./ui";
 import { useToast } from "./Toast";
 
 const EXAMPLES = ["Ganhei 50 no iFood", "Gastei 30 de gasolina", "Recebi 120 na 99"];
+
+const EXAMPLES_PERSONAL = ["Gastei 80 de luz", "Recebi 300 de aluguel", "Gastei 50 de gasolina"];
 
 export function VoiceSheet({
   visible,
@@ -20,15 +22,16 @@ export function VoiceSheet({
   onClose: () => void;
 }) {
   const { c } = useTheme();
-  const { addTx, updateVehicle } = useStore();
+  const { state, addTx, updateVehicle } = useStore();
   const { show } = useToast();
   const speech = useSpeech();
+  const personal = state.settings.mode === "pessoal";
 
   const [text, setText] = useState("");
   const [manual, setManual] = useState("");
   const [kind, setKind] = useState<TxType>("in");
   const [amount, setAmount] = useState("");
-  const [tag, setTag] = useState(PLATFORMS[0].name);
+  const [tag, setTag] = useState(personal ? PERSONAL_INCOME[0].name : PLATFORMS[0].name);
   const [odometer, setOdometer] = useState<number | undefined>();
 
   const [pulse] = useState(() => new Animated.Value(1));
@@ -76,12 +79,12 @@ export function VoiceSheet({
   }, [text]);
 
   useEffect(() => {
-    const opts = kind === "in" ? PLATFORMS : EXPENSES;
+    const opts = kind === "in" ? (personal ? PERSONAL_INCOME : PLATFORMS) : EXPENSES;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!opts.some((o) => o.name === tag)) setTag(opts[0].name);
-  }, [kind, tag]);
+  }, [kind, tag, personal]);
 
-  const options = kind === "in" ? PLATFORMS : EXPENSES;
+  const options = kind === "in" ? (personal ? PERSONAL_INCOME : PLATFORMS) : EXPENSES;
 
   const save = () => {
     const value = parseAmount(amount);
@@ -105,7 +108,11 @@ export function VoiceSheet({
       visible={visible}
       onClose={onClose}
       title="Falar um lançamento"
-      subtitle="Fale naturalmente: “Ganhei 50 no iFood”"
+      subtitle={
+        personal
+          ? "Fale naturalmente: “Gastei 80 de luz”"
+          : "Fale naturalmente: “Ganhei 50 no iFood”"
+      }
     >
       <View style={{ gap: 16 }}>
         <View style={{ alignItems: "center", gap: 10 }}>
@@ -155,7 +162,7 @@ export function VoiceSheet({
         ) : null}
 
         <View style={{ gap: 9 }}>
-          <Label>{kind === "in" ? "Ganho" : "Gasto"}</Label>
+          <Label>{kind === "in" ? (personal ? "Entrada" : "Ganho") : "Gasto"}</Label>
           <View
             style={{
               flexDirection: "row",
@@ -168,8 +175,8 @@ export function VoiceSheet({
           >
             {(
               [
-                { k: "in" as TxType, label: "Ganhei", icon: "arrow-down" },
-                { k: "out" as TxType, label: "Gastei", icon: "arrow-up" },
+                { k: "in" as TxType, label: personal ? "Entrada" : "Ganhei", icon: "arrow-down" },
+                { k: "out" as TxType, label: personal ? "Gasto" : "Gastei", icon: "arrow-up" },
               ] as const
             ).map((opt) => {
               const on = kind === opt.k;
@@ -257,7 +264,7 @@ export function VoiceSheet({
               <TextInput
                 value={manual}
                 onChangeText={setManual}
-                placeholder="Ganhei 50 no iFood"
+                placeholder={personal ? "Gastei 80 de luz" : "Ganhei 50 no iFood"}
                 placeholderTextColor={c.muted2}
                 selectionColor={c.accent}
                 onSubmitEditing={() => {
@@ -281,7 +288,7 @@ export function VoiceSheet({
             />
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {EXAMPLES.map((ex) => (
+            {(personal ? EXAMPLES_PERSONAL : EXAMPLES).map((ex) => (
               <Pressable
                 key={ex}
                 onPress={() => {
