@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import {
   Badge,
@@ -14,12 +15,14 @@ import {
   Row,
   Screen,
   T,
+  Toggle,
 } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/components/Toast";
 import { num, parseAmount } from "@/lib/format";
 import { nearbyFuelStations, type FuelStation } from "@/lib/geo";
+import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 
 type Place = {
   key: string;
@@ -94,6 +97,7 @@ const wazeUrl = (query: string, coords?: { lat: number; lon: number } | null) =>
 
 export default function Perto() {
   const { c } = useTheme();
+  const router = useRouter();
   const { vehicle, updateVehicle } = useStore();
   const { show } = useToast();
 
@@ -102,6 +106,35 @@ export default function Perto() {
   const [stations, setStations] = useState<FuelStation[]>([]);
   const [distance, setDistance] = useState("");
   const [bike, setBike] = useState(true);
+  const [tripOn, setTripOn] = useState(false);
+  const [tripBusy, setTripBusy] = useState(false);
+
+  useEffect(() => {
+    void isTripWatchEnabled().then(setTripOn);
+  }, []);
+
+  const toggleTrip = async (v: boolean) => {
+    if (Platform.OS === "web") {
+      show("o GPS automático roda só no celular", "phone-portrait-outline");
+      return;
+    }
+    setTripBusy(true);
+    if (v) {
+      const r = await startTripWatch();
+      setTripBusy(false);
+      if (!r.ok) {
+        Alert.alert("Não deu pra ligar", r.error ?? "tenta de novo");
+        return;
+      }
+      setTripOn(true);
+      show("rastreamento de km ligado");
+    } else {
+      await stopTripWatch();
+      setTripBusy(false);
+      setTripOn(false);
+      show("rastreamento desligado");
+    }
+  };
 
   const locate = useCallback(async () => {
     setStatus("loading");
@@ -204,6 +237,32 @@ export default function Perto() {
         </T>
       </Card>
 
+      <Card style={{ marginTop: 12 }}>
+        <Row>
+          <Label>Km automático</Label>
+          <Badge text={tripOn ? "ligado" : "desligado"} color={tripOn ? c.accent : c.muted} />
+        </Row>
+        <Toggle
+          label="Contar viagens sozinho"
+          desc="o GPS do celular detecta quando você anda e para"
+          value={tripOn}
+          onChange={(v) => void toggleTrip(v)}
+          disabled={tripBusy}
+        />
+        <T size={10} color={c.muted} style={{ lineHeight: 15 }}>
+          nada de Waze ou Maps: o app usa o GPS do próprio celular. quando você para, ele pergunta
+          se a viagem foi de moto antes de somar no odômetro.
+        </T>
+        <Btn
+          title="Ver viagens detectadas"
+          icon="navigate-outline"
+          small
+          variant="soft"
+          onPress={() => router.push("/viagens")}
+          style={{ marginTop: 10 }}
+        />
+      </Card>
+
       <View style={{ marginTop: 16 }}>
         <Label>O que você precisa?</Label>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
@@ -299,8 +358,9 @@ export default function Perto() {
           <Badge text="moto" color={c.accent} />
         </Row>
         <T size={11} color={c.muted} style={{ marginTop: 8, lineHeight: 17 }}>
-          Waze e Google Maps não emprestam o histórico de km pra outros apps. mas você pode olhar
-          quanto rodou lá e colar aqui: o app soma no odômetro e recalcula sua média.
+          Waze e Google Maps não emprestam o histórico de km pra outros apps. com o km automático
+          ligado, nem precisa colar nada: o app conta sozinho. se quiser somar um trecho na mão,
+          cola aqui.
         </T>
         <Row style={{ gap: 8, marginTop: 12 }}>
           <Chip label="Foi de moto" active={bike} onPress={() => setBike(true)} small />

@@ -30,6 +30,17 @@ export default function AppLayout() {
     />
   );
 
+  // rota acessível por router.push, mas sem botão na barra de abas
+  const hidden = (name: string) => (
+    <Tabs.Screen
+      name={name}
+      options={{
+        tabBarButton: () => null,
+        tabBarItemStyle: { display: "none" },
+      }}
+    />
+  );
+
   return (
     <>
       <WakeWord />
@@ -60,10 +71,15 @@ export default function AppLayout() {
       {tab("grana", "Grana", "wallet-outline", "wallet")}
       {tab("moto", "Moto", "construct-outline", "construct")}
       {tab("mais", "Mais", "grid-outline", "grid")}
-      <Tabs.Screen name="contas" options={{ href: null }} />
-      <Tabs.Screen name="combustivel" options={{ href: null }} />
-      <Tabs.Screen name="perto" options={{ href: null }} />
-      <Tabs.Screen name="config" options={{ href: null }} />
+      {/*
+        No SDK 58, `href: null` esconde a aba mas também redireciona a rota
+        pra primeira aba. Por isso escondemos o botão sem desligar a rota.
+      */}
+      {hidden("contas")}
+      {hidden("combustivel")}
+      {hidden("perto")}
+      {hidden("viagens")}
+      {hidden("config")}
     </Tabs>
     </>
   );

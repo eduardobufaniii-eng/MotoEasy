@@ -82,6 +82,13 @@ export default function Painel() {
   const monthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
   const openBills = state.bills.filter((b) => b.paidMonth !== monthKey);
   const openBillsTotal = openBills.reduce((a, b) => a + b.amount, 0);
+  const pendingTrips = state.trips.filter((t) => t.status === "pending");
+  const tripsToday = state.trips
+    .filter((t) => t.status === "bike" && keyOf(t.start) === keyOf(new Date()))
+    .reduce((a, t) => a + t.km, 0);
+  const tripKmMonth = state.trips
+    .filter((t) => t.status === "bike" && keyOf(t.start).startsWith(monthKey))
+    .reduce((a, t) => a + t.km, 0);
   const goal = state.settings.dailyGoal;
   const pct = goal > 0 ? day.net / goal : 0;
   const perHour = day.hours >= 0.25 ? day.net / day.hours : 0;
@@ -100,7 +107,7 @@ export default function Painel() {
     }
     return total;
   })();
-  const kmForMode = personal ? fuelKmMonth : month.km;
+  const kmForMode = personal ? (tripKmMonth > 0 ? tripKmMonth : fuelKmMonth) : month.km;
   const monthCostKm = kmForMode > 0 ? month.exp / kmForMode : 0;
   const monthFuel = state.tx
     .filter((t) => t.type === "out" && t.tag === "Combustível" && keyOf(t.ts).startsWith(monthKey))
@@ -175,6 +182,11 @@ export default function Painel() {
               <T size={18} weight="displayBold" style={{ marginTop: 3 }}>
                 {num(kmForMode)}
               </T>
+              {tripsToday > 0 ? (
+                <T size={9.5} color={c.muted} style={{ marginTop: 2 }}>
+                  hoje: {num(tripsToday)} km
+                </T>
+              ) : null}
             </View>
             <View style={{ alignItems: "flex-end" }}>
               <Label>Contas em aberto</Label>
@@ -366,6 +378,7 @@ export default function Painel() {
         <Label>Atalhos rápidos</Label>
         <Row style={{ gap: 8, marginTop: 10, flexWrap: "wrap", justifyContent: "flex-start" }}>
           <Btn title="Contas" icon="receipt-outline" small variant="ghost" onPress={() => router.push("/contas")} />
+          <Btn title="Viagens" icon="navigate-outline" small variant="ghost" onPress={() => router.push("/viagens")} />
           <Btn title="Combustível" icon="water-outline" small variant="ghost" onPress={() => router.push("/combustivel")} />
           <Btn title="Perto de mim" icon="location-outline" small variant="ghost" onPress={() => router.push("/perto")} />
           <Btn title="Ajustes" icon="settings-outline" small variant="ghost" onPress={() => router.push("/config")} />
@@ -405,6 +418,48 @@ export default function Painel() {
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
                   {money(openBillsTotal)} pra pagar neste mês
+                </T>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={c.muted2} />
+          </Row>
+        </Pressable>
+      ) : null}
+
+      {pendingTrips.length > 0 ? (
+        <Pressable
+          onPress={() => router.push("/viagens")}
+          style={({ pressed }) => ({
+            marginTop: 12,
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: c.amber + "55",
+            backgroundColor: c.amber + "10",
+            padding: 13,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <Row>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 11,
+                  backgroundColor: c.amber + "18",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Ionicons name="navigate-outline" size={17} color={c.amber} />
+              </View>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <T size={12.5} weight="semi">
+                  {pendingTrips.length} viagem{pendingTrips.length > 1 ? "s" : ""} detectada
+                  {pendingTrips.length > 1 ? "s" : ""}
+                </T>
+                <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
+                  {num(pendingTrips.reduce((a, t) => a + t.km, 0))} km esperando você confirmar
                 </T>
               </View>
             </View>

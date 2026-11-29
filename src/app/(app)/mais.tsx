@@ -276,6 +276,12 @@ export default function Mais() {
             desc: "borracharia, oficina, posto e autopeças no mapa",
             route: "/perto",
           },
+          {
+            icon: "navigate-outline" as const,
+            title: "Viagens detectadas",
+            desc: "km que o GPS contou sozinho, pra confirmar",
+            route: "/viagens",
+          },
         ].map((item, i) => (
           <View key={item.route}>
             {i > 0 ? <Divider style={{ marginVertical: 2 }} /> : null}
@@ -581,7 +587,7 @@ export default function Mais() {
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.2.0
+          No Corre! v0.3.0
         </T>
         <T size={9.5} color={c.muted2}>
           feito pra quem roda — e pra quem só cuida da moto

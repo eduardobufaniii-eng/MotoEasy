@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, AppState as RNAppState, Pressable, Text, View } from "react-native";
 import type { SQLiteDatabase } from "expo-sqlite";
 import * as repo from "./db";
 import { avgSpeed, closeHourOn } from "./stats";
@@ -21,6 +21,7 @@ import type {
   Settings,
   Shift,
   ShiftSource,
+  Trip,
   Tx,
   TxType,
   Vehicle,
@@ -29,6 +30,7 @@ import { makePart, type PartDef } from "./parts";
 import { syncReminders } from "./reminders";
 import { clearRemote, syncNow as runSync } from "./sync";
 import { useTheme } from "./theme";
+import { AUTO_CONFIRM_MS, clearPendingTrips, readPendingTrips, removePendingTrips } from "./tripWatch";
 
 type NewTx = { type: TxType; amount: number; tag: string; note?: string };
 type NewVehicle = {
@@ -74,6 +76,10 @@ type Ctx = {
     note?: string;
   }) => FuelLog;
   removeFuelLog: (id: string) => void;
+  addTrip: (trip: Trip) => void;
+  confirmTrip: (id: string, status: "bike" | "other") => void;
+  removeTrip: (id: string) => void;
+  syncTrips: () => Promise<void>;
   clearTx: (type?: "in" | "out") => Promise<void>;
   clearShifts: () => Promise<void>;
   clearParts: () => Promise<void>;
@@ -105,6 +111,64 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     ref.current = next;
     setState(next);
   }, []);
+
+  /**
+   * Puxa do AsyncStorage as viagens que o GPS detectou em segundo plano.
+   * Viagens com mais de 24h sem resposta entram como moto pra não perder o km.
+   */
+  const drainTrips = useCallback(async (base?: AppState) => {
+    const s = base ?? ref.current;
+    const db = dbRef.current;
+    if (!s || !db) return;
+
+    const pending = await readPendingTrips();
+    const known = new Set(s.trips.map((t) => t.id));
+    const fresh = pending.filter((t) => !known.has(t.id));
+    // tira da fila mesmo as repetidas: o banco local já é a fonte da verdade
+    if (pending.length > 0) await removePendingTrips(pending.map((t) => t.id));
+
+    let vehicles = s.vehicles;
+    const trips = [...s.trips];
+    let changed = false;
+
+    // viagens que ficaram 24h sem resposta entram como moto pra não perder o km
+    const now = Date.now();
+    for (let i = 0; i < trips.length; i++) {
+      const t = trips[i];
+      if (t.status !== "pending") continue;
+      if (now - new Date(t.start).getTime() <= AUTO_CONFIRM_MS) continue;
+      trips[i] = { ...t, status: "bike", updatedAt: nowIso() };
+      vehicles = vehicles.map((v) =>
+        v.id === s.activeVehicle
+          ? { ...v, km: Math.round(v.km + t.km), updatedAt: nowIso() }
+          : v
+      );
+      changed = true;
+    }
+
+    for (const raw of fresh) {
+      const stale = now - new Date(raw.start).getTime() > AUTO_CONFIRM_MS;
+      const status: Trip["status"] = stale ? "bike" : raw.status;
+      const trip: Trip = { ...raw, status, updatedAt: nowIso() };
+      if (status === "bike") {
+        vehicles = vehicles.map((v) =>
+          v.id === s.activeVehicle
+            ? { ...v, km: Math.round(v.km + trip.km), updatedAt: nowIso() }
+            : v
+        );
+      }
+      trips.push(trip);
+      changed = true;
+    }
+
+    if (!changed) return;
+
+    trips.sort((a, b) => new Date(b.start).getTime() - new Date(a.start).getTime());
+    commit({ ...s, trips, vehicles });
+    await repo.saveTrips(db, trips);
+    const touched = vehicles.find((v) => v.id === s.activeVehicle);
+    if (touched) await repo.saveVehicle(db, touched);
+  }, [commit]);
 
   const doSync = useCallback(async () => {
     const db = dbRef.current;
@@ -148,6 +212,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         dbRef.current = handle;
         setLoadError(null);
         commit(loaded);
+        void drainTrips(loaded);
       } catch (e) {
         if (!alive) return;
         settled = true;
@@ -159,7 +224,15 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
       alive = false;
       clearTimeout(slow);
     };
-  }, [userId, commit, attempt]);
+  }, [userId, commit, attempt, drainTrips]);
+
+  // ao voltar pro app, importa as viagens que o GPS fechou em segundo plano
+  useEffect(() => {
+    const sub = RNAppState.addEventListener("change", (next) => {
+      if (next === "active") void drainTrips();
+    });
+    return () => sub.remove();
+  }, [drainTrips]);
 
   const finishShift = useCallback(
     async (end: Date, kmEndInput?: number) => {
@@ -597,6 +670,78 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         void repo.saveFuelLogs(db, fuelLogs);
       },
 
+      addTrip: (trip) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        if (s.trips.some((t) => t.id === trip.id)) return;
+        let vehicles = s.vehicles;
+        if (trip.status === "bike") {
+          vehicles = vehicles.map((v) =>
+            v.id === s.activeVehicle
+              ? { ...v, km: Math.round(v.km + trip.km), updatedAt: nowIso() }
+              : v
+          );
+        }
+        const trips = [trip, ...s.trips].sort(
+          (a, b) => new Date(b.start).getTime() - new Date(a.start).getTime()
+        );
+        commit({ ...s, trips, vehicles });
+        void repo.saveTrips(db, trips);
+        const touched = vehicles.find((v) => v.id === s.activeVehicle);
+        if (touched) void repo.saveVehicle(db, touched);
+      },
+
+      confirmTrip: (id, status) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const current = s.trips.find((t) => t.id === id);
+        if (!current || current.status === status) return;
+        // já confirmada não muda mais, pra não somar km duas vezes
+        if (current.status !== "pending") return;
+
+        const trips = s.trips.map((t) =>
+          t.id === id ? { ...t, status, updatedAt: nowIso() } : t
+        );
+        let vehicles = s.vehicles;
+        if (status === "bike") {
+          vehicles = vehicles.map((v) =>
+            v.id === s.activeVehicle
+              ? { ...v, km: Math.round(v.km + current.km), updatedAt: nowIso() }
+              : v
+          );
+        }
+        commit({ ...s, trips, vehicles });
+        void repo.saveTrips(db, trips);
+        const touched = vehicles.find((v) => v.id === s.activeVehicle);
+        if (touched) void repo.saveVehicle(db, touched);
+      },
+
+      removeTrip: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const gone = s.trips.find((t) => t.id === id);
+        if (!gone) return;
+        const trips = s.trips.filter((t) => t.id !== id);
+        // se a viagem já tinha somado km, tira do odômetro pra não ficar inflado
+        let vehicles = s.vehicles;
+        if (gone.status === "bike") {
+          vehicles = vehicles.map((v) =>
+            v.id === s.activeVehicle
+              ? { ...v, km: Math.max(0, Math.round(v.km - gone.km)), updatedAt: nowIso() }
+              : v
+          );
+        }
+        commit({ ...s, trips, vehicles });
+        void repo.saveTrips(db, trips);
+        const touched = vehicles.find((v) => v.id === s.activeVehicle);
+        if (touched) void repo.saveVehicle(db, touched);
+      },
+
+      syncTrips: () => drainTrips(),
+
       clearTx: async (type) => {
         const s = ref.current;
         const db = handle();
@@ -635,11 +780,12 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         if (!db) return;
         await clearRemote(userId);
         await repo.wipeData(db);
+        await clearPendingTrips();
         const fresh = await repo.loadState(db, { demo: false });
         commit(fresh);
       },
     };
-  }, [state, commit, finishShift, syncState, lastSync, doSync, userId]);
+  }, [state, commit, finishShift, syncState, lastSync, doSync, userId, drainTrips]);
 
   // o memo abaixo devolve funções que só leem refs em eventos, nunca no render
   // eslint-disable-next-line react-hooks/refs

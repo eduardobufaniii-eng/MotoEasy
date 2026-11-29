@@ -25,6 +25,7 @@ import { ThemeProvider, useTheme } from "@/lib/theme";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { ToastProvider } from "@/components/Toast";
 import { initFuelWatch } from "@/lib/fuelWatch";
+import { initTripWatch } from "@/lib/tripWatch";
 import { StoreProvider, useStore } from "@/lib/store";
 
 // segura a splash nativa até o app estar pronto — evita o flash branco na abertura
@@ -103,7 +104,7 @@ function FuelNotifier() {
   const router = useRouter();
   const navState = useRootNavigationState();
   const { session, loading } = useAuth();
-  const [pending, setPending] = useState<null | { key: string; data: any }>(null);
+  const [pending, setPending] = useState<null | { key: string; data: any; action: string }>(null);
   const done = useRef<Set<string>>(new Set());
 
   const queue = useCallback((res: Notifications.NotificationResponse | null) => {
@@ -111,7 +112,7 @@ function FuelNotifier() {
     const data = req?.content?.data as any;
     if (!req || !data) return;
     if (done.current.has(req.identifier)) return;
-    setPending({ key: req.identifier, data });
+    setPending({ key: req.identifier, data, action: res?.actionIdentifier ?? "" });
   }, []);
 
   useEffect(() => {
@@ -119,7 +120,7 @@ function FuelNotifier() {
       // no preview web não existe notificação nativa; gatilho só pra testar o fluxo
       if (__DEV__) {
         (globalThis as any).__simulateFuelNotification = (station = "Posto Ipiranga") => {
-          setPending({ key: `dev-${Date.now()}`, data: { kind: "fuel", station } });
+          setPending({ key: `dev-${Date.now()}`, data: { kind: "fuel", station }, action: "" });
         };
       }
       return () => {
@@ -160,6 +161,19 @@ function FuelNotifier() {
           lon: String(data.lon ?? ""),
         },
       });
+    } else if (data.kind === "trip") {
+      router.push({
+        pathname: "/viagens",
+        params: {
+          id: String(data.id ?? ""),
+          acao:
+            pending.action === "trip-yes"
+              ? "moto"
+              : pending.action === "trip-no"
+              ? "outro"
+              : "",
+        },
+      });
     } else if (data.kind === "part" || data.kind === "parts" || data.kind === "installment") {
       router.push("/moto");
     }
@@ -188,6 +202,7 @@ function Root() {
 
   useEffect(() => {
     initFuelWatch();
+    initTripWatch();
   }, []);
 
   useEffect(() => {

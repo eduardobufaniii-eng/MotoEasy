@@ -8,6 +8,7 @@ import {
   type Part,
   type Settings,
   type Shift,
+  type Trip,
   type Tx,
   type Vehicle,
 } from "./types";
@@ -346,6 +347,16 @@ export async function loadState(
     }
   }
 
+  let trips: Trip[] = [];
+  if (meta.trips) {
+    try {
+      const parsed = JSON.parse(meta.trips);
+      if (Array.isArray(parsed)) trips = parsed;
+    } catch {
+      trips = [];
+    }
+  }
+
   const mappedVehicles = vehicles.map((r) => ({
     id: r.id,
     alias: r.alias,
@@ -410,6 +421,7 @@ export async function loadState(
     })),
     bills,
     fuelLogs,
+    trips,
     activeShift,
     settings,
   };
@@ -421,6 +433,10 @@ export async function saveBills(db: SQLite.SQLiteDatabase, bills: Bill[]) {
 
 export async function saveFuelLogs(db: SQLite.SQLiteDatabase, logs: FuelLog[]) {
   await setMeta(db, "fuel_logs", JSON.stringify(logs));
+}
+
+export async function saveTrips(db: SQLite.SQLiteDatabase, trips: Trip[]) {
+  await setMeta(db, "trips", JSON.stringify(trips));
 }
 
 export async function saveTx(db: SQLite.SQLiteDatabase, tx: Tx) {

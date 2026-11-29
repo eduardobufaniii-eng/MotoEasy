@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Platform, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,6 +22,7 @@ import { WAKE_PHRASES, type ProfileMode } from "@/lib/types";
 import { useToast } from "@/components/Toast";
 import { testReminder } from "@/lib/reminders";
 import { money } from "@/lib/format";
+import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 
 const MODES: { id: ProfileMode; title: string; desc: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   {
@@ -56,6 +57,37 @@ export default function Config() {
   const { show } = useToast();
 
   const mode = state.settings.mode ?? "entregador";
+  const [tripOn, setTripOn] = useState(false);
+  const [tripBusy, setTripBusy] = useState(false);
+
+  useEffect(() => {
+    void isTripWatchEnabled().then(setTripOn);
+  }, []);
+
+  const toggleTrip = async (v: boolean) => {
+    if (Platform.OS === "web") {
+      show("o GPS automático roda só no celular", "phone-portrait-outline");
+      return;
+    }
+    setTripBusy(true);
+    if (v) {
+      const r = await startTripWatch();
+      setTripBusy(false);
+      if (!r.ok) {
+        Alert.alert("Não deu pra ligar", r.error ?? "tenta de novo");
+        return;
+      }
+      setTripOn(true);
+      updateSettings({ tripTracking: true });
+      show("km automático ligado");
+    } else {
+      await stopTripWatch();
+      setTripBusy(false);
+      setTripOn(false);
+      updateSettings({ tripTracking: false });
+      show("km automático desligado");
+    }
+  };
 
   const changeMode = (next: ProfileMode) => {
     if (next === mode) return;
@@ -151,6 +183,32 @@ export default function Config() {
         <T size={10} color={c.muted2} style={{ marginTop: 9, lineHeight: 15 }}>
           trocar de modo não apaga nada: só muda o que aparece na tela inicial.
         </T>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row>
+          <Label>Km automático</Label>
+          <Badge text={tripOn ? "ligado" : "desligado"} color={tripOn ? c.accent : c.muted} />
+        </Row>
+        <Toggle
+          label="Detectar viagens pelo GPS"
+          desc="conta seus km sem depender do Waze ou do Maps"
+          value={tripOn}
+          onChange={(v) => void toggleTrip(v)}
+          disabled={tripBusy}
+        />
+        <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
+          o app percebe quando você anda, fecha a viagem quando para e pergunta se foi de moto. só
+          soma no odômetro depois da sua confirmação — ou de 24h, pra não perder o km.
+        </T>
+        <Btn
+          title="Ver viagens e confirmar km"
+          icon="navigate-outline"
+          small
+          variant="soft"
+          onPress={() => router.push("/viagens")}
+          style={{ marginTop: 10 }}
+        />
       </Card>
 
       <Card style={{ marginTop: 12 }}>
@@ -342,7 +400,7 @@ export default function Config() {
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.2.0
+          No Corre! v0.3.0
         </T>
         <T size={9.5} color={c.muted2}>
           feito pra quem roda — e pra quem só cuida da moto

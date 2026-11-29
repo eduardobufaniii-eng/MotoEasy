@@ -1,13 +1,17 @@
 import { Platform } from "react-native";
-import * as TaskManager from "expo-task-manager";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { haversine, nearbyFuelStations } from "./geo";
+import {
+  FUEL_ENABLED_KEY,
+  ensureLocationTask,
+  registerLocationHandler,
+  stopLegacyFuelTask,
+  stopLocationTaskIfIdle,
+} from "./locationTask";
 
-export const FUEL_TASK = "corre-fuel-watch";
-const ENABLED_KEY = "corre.fuelwatch.enabled";
 const STATE_KEY = "corre.fuelwatch.state";
 
 const STILL_MS = 5 * 60 * 1000;
@@ -31,8 +35,8 @@ async function readState(): Promise<WatchState | null> {
   }
 }
 
-async function handleLocation(loc: Location.LocationObject) {
-  const enabled = await AsyncStorage.getItem(ENABLED_KEY);
+export async function handleFuelLocation(loc: Location.LocationObject) {
+  const enabled = await AsyncStorage.getItem(FUEL_ENABLED_KEY);
   if (enabled !== "1") return;
 
   const lat = loc.coords.latitude;
@@ -75,19 +79,7 @@ async function handleLocation(loc: Location.LocationObject) {
   });
 }
 
-if (Platform.OS !== "web") {
-  TaskManager.defineTask(FUEL_TASK, async ({ data, error }: any) => {
-    if (error) return;
-    const locations: Location.LocationObject[] = data?.locations ?? [];
-    const last = locations[locations.length - 1];
-    if (!last) return;
-    try {
-      await handleLocation(last);
-    } catch {
-      // sem rede ou sem permissão: tenta na próxima atualização
-    }
-  });
-}
+registerLocationHandler(handleFuelLocation);
 
 let inited = false;
 
@@ -123,10 +115,15 @@ export function initFuelWatch() {
       importance: AndroidImportance.DEFAULT,
     });
   }
+
+  // se o app foi fechado pelo sistema, religa o GPS quando o aviso estava ligado
+  void AsyncStorage.getItem(FUEL_ENABLED_KEY)
+    .then((v) => (v === "1" ? ensureLocationTask() : null))
+    .catch(() => {});
 }
 
 export async function isFuelWatchEnabled() {
-  return (await AsyncStorage.getItem(ENABLED_KEY)) === "1";
+  return (await AsyncStorage.getItem(FUEL_ENABLED_KEY)) === "1";
 }
 
 export async function startFuelWatch(): Promise<{ ok: boolean; error?: string }> {
@@ -151,34 +148,17 @@ export async function startFuelWatch(): Promise<{ ok: boolean; error?: string }>
     return { ok: false, error: "preciso das notificações pra te avisar do abastecimento" };
   }
 
-  await AsyncStorage.setItem(ENABLED_KEY, "1");
-  const running = await Location.hasStartedLocationUpdatesAsync(FUEL_TASK);
-  if (!running) {
-    await Location.startLocationUpdatesAsync(FUEL_TASK, {
-      accuracy: Location.Accuracy.Balanced,
-      timeInterval: 60_000,
-      distanceInterval: 40,
-      pausesUpdatesAutomatically: false,
-      foregroundService: {
-        notificationTitle: "No Corre! de olho no posto",
-        notificationBody: "detectando quando você para perto de um posto",
-        notificationColor: "#3DFF8B",
-      },
-    });
-  }
+  await AsyncStorage.setItem(FUEL_ENABLED_KEY, "1");
+  await stopLegacyFuelTask();
+  await ensureLocationTask();
   return { ok: true };
 }
 
 export async function stopFuelWatch() {
-  await AsyncStorage.setItem(ENABLED_KEY, "0");
+  await AsyncStorage.setItem(FUEL_ENABLED_KEY, "0");
   await AsyncStorage.removeItem(STATE_KEY);
   if (Platform.OS === "web") return;
-  try {
-    const running = await Location.hasStartedLocationUpdatesAsync(FUEL_TASK);
-    if (running) await Location.stopLocationUpdatesAsync(FUEL_TASK);
-  } catch {
-    // task ainda não registrada
-  }
+  await stopLocationTaskIfIdle();
 }
 
 export async function simulateFuelPrompt(station = "Posto Ipiranga") {

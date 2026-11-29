@@ -74,6 +74,8 @@ export type Settings = {
   wakePhrase: WakePhrase;
   /** letras maiores pra quem tem dificuldade de ler */
   largeText: boolean;
+  /** detecta viagens sozinho pelo GPS e pergunta se foi de moto */
+  tripTracking: boolean;
 };
 
 export type Bill = {
@@ -101,6 +103,25 @@ export type FuelLog = {
   updatedAt?: string;
 };
 
+/**
+ * Viagem detectada pelo GPS do celular. O app nunca soma sozinho no odômetro
+ * sem confirmação — exceto depois de 24h, pra não perder o km de quem esqueceu.
+ */
+export type Trip = {
+  id: string;
+  start: string;
+  end: string;
+  /** distância em km, com uma casa decimal */
+  km: number;
+  /** duração em minutos */
+  minutes: number;
+  /** pending = esperando você confirmar; bike = somada na moto; other = outro veículo */
+  status: "pending" | "bike" | "other";
+  /** de onde veio: gps = detectada sozinha; manual = você lançou */
+  source: "gps" | "manual";
+  updatedAt?: string;
+};
+
 export type Part = {
   id: string;
   vehicleId: string;
@@ -122,6 +143,7 @@ export type AppState = {
   parts: Part[];
   bills: Bill[];
   fuelLogs: FuelLog[];
+  trips: Trip[];
   activeShift: ActiveShift | null;
   settings: Settings;
 };
@@ -159,6 +181,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wakeWord: false,
   wakePhrase: "chefe",
   largeText: false,
+  tripTracking: false,
 };
 
 export const WAKE_PHRASES: { id: WakePhrase; label: string; spoken: string }[] = [

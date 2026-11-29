@@ -1,4 +1,4 @@
-import { money } from "./format";
+import { keyOf, money } from "./format";
 import { dayStats } from "./stats";
 import { installmentInfo } from "./reminders";
 import { partState } from "./parts";
@@ -133,6 +133,7 @@ const HELP = [
   "• “quanto falta pra meta?”",
   "• “qual minha média de combustível?”",
   "• “quanto tenho de contas em aberto?”",
+  "• “quantos km rodei hoje?” / “abre as viagens”",
   "• “procura pra mim acessórios da minha moto no Mercado Livre e na Shopee”",
   "• “abre as contas” / “iniciar turno” / “encerrar turno”",
   "• “como estão as peças?” / “quando vence a parcela?”",
@@ -191,6 +192,7 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
       { re: /contas|aluguel|agua|luz|vencimento/, route: "/contas", label: "as contas fixas" },
       { re: /config|ajuste|tema|letra/, route: "/config", label: "as configurações" },
       { re: /perto|oficina|borracharia|mapa|posto/, route: "/perto", label: "o perto de mim" },
+      { re: /viagem|viagens|gps|km.*automatico|automatico.*km/, route: "/viagens", label: "as viagens detectadas" },
       { re: /peca|oleo|parcela|financiamento/, route: "/moto", label: "a moto" },
       { re: /grana|gasto|lancamento|extrato/, route: "/grana", label: "a grana" },
       { re: /turno/, route: "/turnos", label: "os turnos" },
@@ -232,6 +234,43 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
         { label: "Mercado Livre", url: ml },
         { label: "Shopee", url: shopee },
       ],
+    };
+  }
+
+  // ---------- km detectados pelo GPS ----------
+  if (
+    /(viagem|viagens|gps)/.test(t) ||
+    (/(km|quilometro|quilometros)/.test(t) &&
+      /(quanto|quantos|qual|quais)/.test(t) &&
+      /(hoje|mes|semana|rodei|andei|percorri)/.test(t) &&
+      !/(odometro|painel)/.test(t))
+  ) {
+    const today = keyOf(new Date());
+    const month = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+    const bikeToday = state.trips
+      .filter((trip) => trip.status === "bike" && keyOf(trip.start) === today)
+      .reduce((a, trip) => a + trip.km, 0);
+    const bikeMonth = state.trips
+      .filter((trip) => trip.status === "bike" && keyOf(trip.start).startsWith(month))
+      .reduce((a, trip) => a + trip.km, 0);
+    const pending = state.trips.filter((trip) => trip.status === "pending");
+    const km = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
+    if (state.trips.length === 0) {
+      return {
+        text: "ainda não detectei nenhuma viagem. liga o “km automático” em Viagens e eu conto sozinho, sem Waze nem Maps.",
+        tone: "info",
+        route: "/viagens",
+      };
+    }
+    return {
+      text:
+        `de moto: ${km(bikeToday)} km hoje e ${km(bikeMonth)} km neste mês.` +
+        (pending.length > 0
+          ? `\n${pending.length} viagem${pending.length > 1 ? "s" : ""} esperando você confirmar.`
+          : ""),
+      tone: "ok",
+      route: "/viagens",
     };
   }
 

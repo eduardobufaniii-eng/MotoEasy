@@ -39,6 +39,7 @@ const SUGGESTIONS = [
   "quanto falta pra meta?",
   "qual minha média de combustível?",
   "quanto tenho de contas em aberto?",
+  "quantos km rodei hoje?",
   "procura pra mim acessórios da minha moto no Mercado Livre e na Shopee",
   "rodei 200 km hoje",
   "abre as contas",
