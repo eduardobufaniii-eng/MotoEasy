@@ -3,7 +3,7 @@ import { TextInput, View } from "react-native";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { parseAmount } from "@/lib/format";
-import { EXPENSES, PERSONAL_INCOME, PLATFORMS, type Tx, type TxType } from "@/lib/types";
+import { EXPENSES, PERSONAL_INCOME, PLATFORMS, platformColor, type Tx, type TxType } from "@/lib/types";
 import { Btn, Chip, F, Field, Label, Sheet, T } from "./ui";
 import { useToast } from "./Toast";
 
@@ -48,7 +48,11 @@ export function TxSheet({
     }
   }
 
-  const options = kind === "in" ? (personal ? PERSONAL_INCOME : PLATFORMS) : EXPENSES;
+  const base = kind === "in" ? (personal ? PERSONAL_INCOME : PLATFORMS) : EXPENSES;
+  // mantém a categoria original ao editar (ex.: retirada da reserva)
+  const options = base.some((o) => o.name === tag)
+    ? base
+    : [...base, { name: tag, color: platformColor(tag) }];
   const activeTag = options.some((o) => o.name === tag) ? tag : options[0].name;
   const autoHint = !personal && kind === "in" && state.settings.autoShift && !state.activeShift;
 

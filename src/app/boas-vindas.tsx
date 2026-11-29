@@ -16,6 +16,7 @@ import {
 } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
+import { PermissionsCard } from "@/components/PermissionsCard";
 import { MOTO_MODELS } from "@/lib/parts";
 import { parseAmount } from "@/lib/format";
 import type { ProfileMode } from "@/lib/types";
@@ -145,7 +146,7 @@ export default function BoasVindas() {
     setStep(2);
   };
 
-  const dots = replay ? [2, 3] : [0, 1, 2, 3];
+  const dots = replay ? [2, 4] : [0, 1, 2, 3, 4];
 
   return (
     <Screen>
@@ -358,18 +359,32 @@ export default function BoasVindas() {
               </Row>
             </Card>
           ))}
-          <Btn title="Continuar" icon="arrow-forward" onPress={() => setStep(3)} />
+          <Btn title="Continuar" icon="arrow-forward" onPress={() => setStep(replay ? 4 : 3)} />
         </View>
       ) : null}
 
       {step === 3 ? (
         <View style={{ gap: 14 }}>
           <T size={26} weight="displayHeavy" style={{ letterSpacing: -0.8 }}>
+            Libere as permissões
+          </T>
+          <T size={12.5} color={c.muted} style={{ lineHeight: 19 }}>
+            É rápido: toque em permitir em cada item. Cada permissão é usada só para o que está
+            explicado aqui.
+          </T>
+          <PermissionsCard showUsage={mode === "entregador"} />
+          <Btn title="Continuar" icon="arrow-forward" onPress={() => setStep(4)} />
+        </View>
+      ) : null}
+
+      {step === 4 ? (
+        <View style={{ gap: 14 }}>
+          <T size={26} weight="displayHeavy" style={{ letterSpacing: -0.8 }}>
             Um atalho esperto
           </T>
           <T size={12.5} color={c.muted} style={{ lineHeight: 19 }}>
             Ligue a escuta e chame o app pelo nome. Sem apertar microfone: fala o comando e, depois
-            de 5 segundos de silêncio, ele executa.
+            de 2 segundos de silêncio, ele executa.
           </T>
           <Card tone="accent">
             <Row style={{ justifyContent: "flex-start", gap: 12 }}>
@@ -409,7 +424,7 @@ export default function BoasVindas() {
             </T>
           </Card>
           <Btn title="Começar a usar" icon="checkmark" onPress={() => finish(true)} />
-          <Pressable onPress={() => setStep(2)} hitSlop={8} style={{ alignItems: "center" }}>
+          <Pressable onPress={() => setStep(replay ? 2 : 3)} hitSlop={8} style={{ alignItems: "center" }}>
             <T size={11} color={c.muted2}>
               Voltar
             </T>

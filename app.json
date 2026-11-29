@@ -2,7 +2,7 @@
   "expo": {
     "name": "No Corre!",
     "slug": "no-corre",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "nocorre",
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "app.nocorre.motoboy",
-      "versionCode": 4,
+      "versionCode": 28,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",

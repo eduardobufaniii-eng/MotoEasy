@@ -27,6 +27,7 @@ import { clamp, hm, money, num, parseAmount, signedMoney } from "@/lib/format";
 import { WATCH_APPS, platformColor } from "@/lib/types";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
+import { agoText, askUsageAccess, useForegroundApp } from "@/lib/appUsage";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -49,6 +50,7 @@ export default function Turnos() {
   const goal = s.dailyGoal;
   const pct = goal > 0 ? day.net / goal : 0;
   const history = state.shifts.slice(0, 12);
+  const { app: lastApp, access, supported } = useForegroundApp(s.autoApp);
 
   const openEdit = (id: string) => {
     const sh = state.shifts.find((x) => x.id === id);
@@ -157,22 +159,55 @@ export default function Turnos() {
 
         <Toggle
           label="Iniciar ao abrir app de entrega"
-          desc="Quando o iFood, o 99Food ou outro app vigiado fica na frente"
+          desc="Quando você volta ao No Corre depois de usar um app vigiado, o turno começa sozinho"
           value={s.autoApp}
           onChange={(v) => updateSettings({ autoApp: v })}
         />
         {s.autoApp ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 6 }}>
-            {WATCH_APPS.map((app) => (
-              <Chip
-                key={app}
-                small
-                label={app}
-                active={s.watchApps.includes(app)}
-                onPress={() => toggleWatch(app)}
-              />
-            ))}
-          </View>
+          <>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 6 }}>
+              {WATCH_APPS.map((app) => (
+                <Chip
+                  key={app}
+                  small
+                  label={app}
+                  active={s.watchApps.includes(app)}
+                  onPress={() => toggleWatch(app)}
+                />
+              ))}
+            </View>
+            {!supported ? (
+              <T size={10.5} color={c.muted2} style={{ marginBottom: 6, lineHeight: 15 }}>
+                A detecção de apps está disponível só no Android.
+              </T>
+            ) : access ? (
+              <Row style={{ justifyContent: "flex-start", gap: 8, marginBottom: 6 }}>
+                <Ionicons name="checkmark-circle" size={15} color={c.accent} />
+                <T size={10.5} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
+                  {lastApp
+                    ? `Acesso ao uso liberado. Último app: ${lastApp.platform}, ${agoText(lastApp.minutesAgo)}.`
+                    : "Acesso ao uso liberado. Nenhum app de entrega detectado ainda."}
+                </T>
+              </Row>
+            ) : (
+              <View style={{ marginBottom: 6 }}>
+                <Row style={{ justifyContent: "flex-start", gap: 8 }}>
+                  <Ionicons name="alert-circle" size={15} color={c.amber} />
+                  <T size={10.5} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
+                    Falta liberar o Acesso ao uso para o app saber qual entrega está aberta.
+                  </T>
+                </Row>
+                <Btn
+                  title="Liberar acesso"
+                  icon="open-outline"
+                  small
+                  variant="soft"
+                  onPress={() => askUsageAccess()}
+                  style={{ marginTop: 8, alignSelf: "flex-start" }}
+                />
+              </View>
+            )}
+          </>
         ) : null}
 
         <Divider style={{ marginVertical: 4 }} />

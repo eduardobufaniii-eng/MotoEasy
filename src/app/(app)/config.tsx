@@ -21,6 +21,7 @@ import { ACCENTS, useTheme, type AccentId } from "@/lib/theme";
 import { WAKE_PHRASES, type ProfileMode } from "@/lib/types";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
+import { PermissionsCard } from "@/components/PermissionsCard";
 import { testReminder } from "@/lib/reminders";
 import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 
@@ -202,7 +203,7 @@ export default function Config() {
           <Badge text="Mãos livres" color={c.blue} />
         </Row>
         <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
-          Chame pelo nome e fale o comando sem apertar o microfone. Depois de 5 segundos de silêncio,
+          Chame pelo nome e fale o comando sem apertar o microfone. Depois de 2 segundos de silêncio,
           o app executa. Precisa do app aberto na tela — se você trocar para o iFood, a escuta pausa.
         </T>
         <Toggle
@@ -308,6 +309,10 @@ export default function Config() {
           />
         ) : null}
       </Card>
+
+      <View style={{ marginTop: 12 }}>
+        <PermissionsCard showUsage={mode !== "pessoal"} />
+      </View>
 
       <Card style={{ marginTop: 12 }}>
         <Row>

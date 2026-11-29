@@ -14,6 +14,7 @@ import {
 } from "@/components/ui";
 import { TxRow } from "@/components/TxRow";
 import { TxSheet } from "@/components/TxSheet";
+import { ReserveCard } from "@/components/ReserveCard";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { useConfirm } from "@/components/Confirm";
@@ -136,6 +137,8 @@ export default function Grana() {
           </View>
         </Row>
       </Card>
+
+      <ReserveCard />
 
       <Row style={{ gap: 7, marginTop: 12, justifyContent: "flex-start" }}>
         <Chip label="Tudo" active={filter === "all"} onPress={() => setFilter("all")} small />

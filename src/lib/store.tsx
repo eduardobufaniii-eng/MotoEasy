@@ -37,7 +37,7 @@ import { clearRemote, syncNow as runSync } from "./sync";
 import { useTheme } from "./theme";
 import { AUTO_CONFIRM_MS, clearPendingTrips, readPendingTrips, removePendingTrips } from "./tripWatch";
 
-type NewTx = { type: TxType; amount: number; tag: string; note?: string };
+type NewTx = { type: TxType; amount: number; tag: string; note?: string; silent?: boolean };
 
 /** Acha o gasto criado por um abastecimento antigo, sem vínculo salvo. */
 const fuelTxOf = (tx: Tx[], log: FuelLog) =>
@@ -423,6 +423,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
 
         if (
           tx.type === "in" &&
+          !input.silent &&
           s.settings.autoShift &&
           !s.activeShift &&
           s.settings.mode !== "pessoal"

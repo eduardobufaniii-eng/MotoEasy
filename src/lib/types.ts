@@ -65,6 +65,12 @@ export type Settings = {
   closeHour: string;
   autoShift: boolean;
   dailyGoal: number;
+  /** quanto o entregador quer ter guardado na reserva de emergência */
+  reserveGoal: number;
+  /** % do lucro do dia sugerida para a reserva */
+  reservePct: number;
+  /** quanto pretende guardar por dia (base do plano) */
+  reserveDaily: number;
   /** entregador = vive de corrida; pessoal = só cuida da moto no mês */
   mode: ProfileMode;
   /** já passou pelo tutorial de boas-vindas */
@@ -239,6 +245,7 @@ export const EXPENSES = [
   { name: "Manutenção", color: "#FF6B6B" },
   { name: "Alimentação", color: "#B388FF" },
   { name: "Contas", color: "#7FB2FF" },
+  { name: "Reserva", color: "#4DD0E1" },
   { name: "Outros", color: "#7E9186" },
 ];
 
@@ -251,6 +258,9 @@ export const DEFAULT_SETTINGS: Settings = {
   closeHour: "23:00",
   autoShift: true,
   dailyGoal: 200,
+  reserveGoal: 0,
+  reservePct: 10,
+  reserveDaily: 0,
   mode: "entregador",
   onboarded: false,
   wakeWord: false,

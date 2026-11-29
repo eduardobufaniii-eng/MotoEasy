@@ -1,0 +1,7 @@
+{
+  "name": "foreground-app",
+  "version": "0.1.0",
+  "description": "Detecta qual app de entrega esta em primeiro plano",
+  "main": "index.ts",
+  "private": true
+}

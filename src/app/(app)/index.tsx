@@ -9,10 +9,12 @@ import { VoiceSheet } from "@/components/VoiceSheet";
 import { TxRow } from "@/components/TxRow";
 import { PartsCard } from "@/components/PartsCard";
 import { PilotAvatar } from "@/components/PilotAvatar";
+import { GoalSheet } from "@/components/GoalSheet";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { dayStats, monthStats } from "@/lib/stats";
 import { clamp, keyOf, money, num, signedMoney } from "@/lib/format";
+import { reserveTotal } from "@/lib/reserve";
 import { installmentInfo } from "@/lib/reminders";
 import { dueInfo, formatDate } from "@/lib/dates";
 import type { DueInfo } from "@/lib/dates";
@@ -78,6 +80,7 @@ export default function Painel() {
   const router = useRouter();
   const [sheet, setSheet] = useState<TxType | null>(null);
   const [voice, setVoice] = useState(false);
+  const [goalSheet, setGoalSheet] = useState(false);
 
   const day = dayStats(state);
   const month = monthStats(state);
@@ -102,6 +105,9 @@ export default function Painel() {
     .reduce((a, t) => a + t.km, 0);
   const goal = state.settings.dailyGoal;
   const pct = goal > 0 ? day.net / goal : 0;
+  const reserve = reserveTotal(state.tx);
+  const reserveGoal = state.settings.reserveGoal;
+  const reservePct = reserveGoal > 0 ? reserve / reserveGoal : 0;
   const perHour = day.hours >= 0.25 ? day.net / day.hours : 0;
   const perKm = day.km > 0 ? day.gross / day.km : 0;
 
@@ -206,6 +212,19 @@ export default function Painel() {
               </T>
             </View>
           </Row>
+
+          <Pressable
+            onPress={() => setGoalSheet(true)}
+            style={({ pressed }) => ({ marginTop: 14, gap: 7, opacity: pressed ? 0.75 : 1 })}
+          >
+            <Row>
+              <T size={10.5} weight="semi" color={c.muted}>
+                Reserva de emergência {money(reserve)}
+              </T>
+              <Ionicons name="create-outline" size={13} color={c.muted2} />
+            </Row>
+            {reserveGoal > 0 ? <Bar pct={clamp(reservePct, 0, 1)} color={c.blue} /> : null}
+          </Pressable>
         </Card>
       ) : (
         <Card tone="accent" style={{ padding: 18 }}>
@@ -223,17 +242,35 @@ export default function Painel() {
             {money(day.gross)} de ganhos · {money(day.exp)} de gastos
           </T>
 
-          <View style={{ marginTop: 16, gap: 7 }}>
+          <Pressable
+            onPress={() => setGoalSheet(true)}
+            style={({ pressed }) => ({ marginTop: 16, gap: 7, opacity: pressed ? 0.75 : 1 })}
+          >
             <Row>
               <T size={10.5} weight="semi" color={c.muted}>
-                Meta de {money(goal)}
+                {goal > 0 ? `Meta de lucro ${money(goal)}` : "Definir meta de lucro"}
               </T>
-              <T size={10.5} weight="bold" color={pct >= 1 ? c.accent : c.muted}>
-                {Math.round(Math.max(0, pct) * 100)}%
+              <Row style={{ gap: 6 }}>
+                {goal > 0 ? (
+                  <T size={10.5} weight="bold" color={pct >= 1 ? c.accent : c.muted}>
+                    {Math.round(Math.max(0, pct) * 100)}%
+                  </T>
+                ) : null}
+                <Ionicons name="create-outline" size={13} color={c.muted2} />
+              </Row>
+            </Row>
+            {goal > 0 ? <Bar pct={clamp(pct, 0, 1)} /> : null}
+
+            <Row style={{ marginTop: 5 }}>
+              <T size={10.5} weight="semi" color={c.muted}>
+                Reserva {money(reserve)}
+              </T>
+              <T size={10} color={c.muted2}>
+                {reserveGoal > 0 ? `de ${money(reserveGoal)}` : "toque para definir"}
               </T>
             </Row>
-            <Bar pct={clamp(pct, 0, 1)} />
-          </View>
+            {reserveGoal > 0 ? <Bar pct={clamp(reservePct, 0, 1)} color={c.blue} /> : null}
+          </Pressable>
         </Card>
       )}
 
@@ -609,6 +646,7 @@ export default function Painel() {
         <TxSheet visible type={sheet} personal={personal} onClose={() => setSheet(null)} />
       ) : null}
       {voice ? <VoiceSheet visible onClose={() => setVoice(false)} /> : null}
+      <GoalSheet visible={goalSheet} onClose={() => setGoalSheet(false)} />
     </Screen>
   );
 }

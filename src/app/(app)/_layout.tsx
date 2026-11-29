@@ -7,6 +7,7 @@ import { useTheme } from "@/lib/theme";
 import { useStore } from "@/lib/store";
 import { F } from "@/components/ui";
 import { WakeWord } from "@/components/WakeWord";
+import { AppWatch } from "@/components/AppWatch";
 
 export default function AppLayout() {
   const { session } = useAuth();
@@ -56,6 +57,7 @@ function AppTabs() {
 
   return (
     <>
+      <AppWatch />
       <WakeWord />
       <Tabs
         screenOptions={{

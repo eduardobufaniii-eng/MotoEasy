@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Animated, AppState, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { useStore } from "@/lib/store";
 import { isMicBusy, onMicBusy, speechModule } from "@/lib/useSpeech";
+import { pickBestTranscript } from "@/lib/speechFix";
+import { getListening, setListening, subscribeListening } from "@/lib/listening";
 import { useToast } from "@/components/Toast";
+import { T } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 import type { WakePhrase } from "@/lib/types";
 
-/** depois de chamar pelo nome, 5s de silêncio executam o comando */
-const SILENCE_MS = 5000;
+/** depois de chamar pelo nome, 2,5s de silêncio executam o comando */
+const SILENCE_MS = 2500;
 
 const clean = (s: string) =>
   s
@@ -85,9 +90,90 @@ function wakeEnd(text: string, phrase: WakePhrase) {
   return end;
 }
 
+/** Cartão pequeno que mostra, ao vivo, o que o microfone está entendendo. */
+function ListeningPill({ text }: { text: string }) {
+  const { c } = useTheme();
+  const [pulse] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 650, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 650, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] });
+
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: "absolute", left: 14, right: 14, bottom: 96, zIndex: 50 }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 11,
+          backgroundColor: c.panel,
+          borderWidth: 1,
+          borderColor: c.accent + "66",
+          borderRadius: 18,
+          paddingVertical: 11,
+          paddingHorizontal: 13,
+          elevation: 8,
+          shadowColor: "#000",
+          shadowOpacity: 0.35,
+          shadowRadius: 14,
+          shadowOffset: { width: 0, height: 6 },
+        }}
+      >
+        <Animated.View
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 19,
+            backgroundColor: c.accent,
+            alignItems: "center",
+            justifyContent: "center",
+            transform: [{ scale }],
+            opacity,
+          }}
+        >
+          <Ionicons name="mic" size={19} color="#06130B" />
+        </Animated.View>
+        <View style={{ flex: 1 }}>
+          <T size={12} weight="semi" color={c.accent}>
+            Estou ouvindo…
+          </T>
+          <T
+            size={11.5}
+            color={text ? c.text : c.muted}
+            numberOfLines={2}
+            style={{ marginTop: 2, lineHeight: 16 }}
+          >
+            {text || "Pode falar o comando."}
+          </T>
+        </View>
+        <T
+          size={9.5}
+          color={c.muted2}
+          style={{ maxWidth: 76, textAlign: "right", lineHeight: 13 }}
+        >
+          Pare de falar que eu envio
+        </T>
+      </View>
+    </View>
+  );
+}
+
 /**
  * Escuta contínua de mãos livres: chama “fala aí, chefe”, espera o comando e
- * executa depois de 5 segundos de silêncio. Fica desligada por padrão e pausa
+ * executa depois de 2,5 segundos de silêncio. Fica desligada por padrão e pausa
  * sozinha quando outra tela está usando o microfone (bot, abastecer, voz).
  */
 export function WakeWord() {
@@ -99,6 +185,7 @@ export function WakeWord() {
   const enabled = state.settings.wakeWord;
   const phrase = state.settings.wakePhrase;
   const [micBusy, setMicBusy] = useState(isMicBusy);
+  const listening = useSyncExternalStore(subscribeListening, getListening);
   const paused =
     micBusy || pathname.startsWith("/bot") || pathname.startsWith("/abastecer");
 
@@ -169,6 +256,7 @@ export function WakeWord() {
     finalRef.current = "";
     interimRef.current = "";
     lastTextRef.current = "";
+    setListening(false);
     clearSilence();
   }, [clearSilence]);
 
@@ -190,13 +278,25 @@ export function WakeWord() {
   }, [clearSilence, execute]);
 
   const handleText = useCallback(
-    (text: string) => {
+    (text: string, alts?: string[]) => {
       if (!enabledRef.current || pausedRef.current) return;
-      const t = clean(text);
+      let t = clean(text);
       if (!t) return;
 
       if (!armedRef.current) {
-        const end = wakeEnd(t, phraseRef.current);
+        let end = wakeEnd(t, phraseRef.current);
+        // às vezes a frase de chamada só aparece em outra alternativa
+        if (end < 0 && alts && alts.length > 1) {
+          for (const alt of alts) {
+            const a = clean(alt);
+            const found = wakeEnd(a, phraseRef.current);
+            if (found >= 0) {
+              t = a;
+              end = found;
+              break;
+            }
+          }
+        }
         if (end < 0) return;
         armedRef.current = true;
         baseRef.current = "";
@@ -207,6 +307,8 @@ export function WakeWord() {
         const current = end >= 0 ? t.slice(end).trim() : t;
         commandRef.current = [baseRef.current, current].filter(Boolean).join(" ").trim();
       }
+
+      setListening(true, commandRef.current);
 
       // só reinicia o relógio do silêncio quando entrou palavra nova
       if (t !== lastTextRef.current || !silenceRef.current) {
@@ -272,10 +374,10 @@ export function WakeWord() {
         lang: "pt-BR",
         interimResults: true,
         continuous: true,
-        maxAlternatives: 1,
+        maxAlternatives: 5,
         // ajuda a reconhecer a frase curta de chamada
-        iosTaskHint: "confirmation",
-        androidIntentOptions: { EXTRA_LANGUAGE_MODEL: "web_search" },
+        iosTaskHint: "dictation",
+        androidIntentOptions: { EXTRA_LANGUAGE_MODEL: "free_form" },
         contextualStrings: [
           "fala aí chefe",
           "fala aí patrão",
@@ -284,13 +386,27 @@ export function WakeWord() {
           "99Food",
           "Keeta",
           "Uber",
+          "Rappi",
+          "Loggi",
           "gasolina",
           "álcool",
+          "etanol",
           "abasteci",
+          "gastei",
+          "ganhei",
+          "paguei",
+          "recebi",
           "reais",
           "litros",
           "odômetro",
+          "quilômetros",
           "rodei",
+          "reserva",
+          "meta",
+          "turno",
+          "conta",
+          "documento",
+          "manutenção",
         ],
       });
     } catch {
@@ -372,7 +488,10 @@ export function WakeWord() {
         failRef.current = 0;
       }),
       M.addListener("result", (e: any) => {
-        const t = e?.results?.[0]?.transcript ?? "";
+        const alts = (e?.results ?? [])
+          .map((r: any) => String(r?.transcript ?? ""))
+          .filter(Boolean);
+        const t = e.isFinal ? pickBestTranscript(alts) : (alts[0] ?? "");
         if (!t) return;
         if (e.isFinal) {
           finalRef.current = [finalRef.current, t].filter(Boolean).join(" ");
@@ -380,7 +499,7 @@ export function WakeWord() {
         } else {
           interimRef.current = t;
         }
-        handleText([finalRef.current, interimRef.current].filter(Boolean).join(" "));
+        handleText([finalRef.current, interimRef.current].filter(Boolean).join(" "), alts);
       }),
       M.addListener("end", () => {
         runningRef.current = false;
@@ -411,5 +530,5 @@ export function WakeWord() {
     };
   }, [clearSilence, clearRestart]);
 
-  return null;
+  return listening.armed ? <ListeningPill text={listening.text} /> : null;
 }

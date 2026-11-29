@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { pickBestTranscript } from "./speechFix";
 
 declare const require: (id: string) => any;
 
@@ -80,10 +81,22 @@ const CONTEXT = [
   "Loggi",
   "gasolina",
   "álcool",
+  "etanol",
   "abasteci",
+  "gastei",
+  "ganhei",
+  "paguei",
+  "recebi",
   "reais",
   "litros",
   "odômetro",
+  "quilômetros",
+  "reserva",
+  "meta",
+  "turno",
+  "conta",
+  "documento",
+  "manutenção",
 ];
 
 export function useSpeech() {
@@ -110,7 +123,10 @@ export function useSpeech() {
         releaseMic(id);
       }),
       M.addListener("result", (e: any) => {
-        const t = e?.results?.[0]?.transcript ?? "";
+        const alts = (e?.results ?? [])
+          .map((r: any) => String(r?.transcript ?? ""))
+          .filter(Boolean);
+        const t = e.isFinal ? pickBestTranscript(alts) : (alts[0] ?? "");
         if (!t) return;
         if (e.isFinal) {
           finalRef.current = (finalRef.current ? finalRef.current + " " : "") + t;
@@ -156,8 +172,12 @@ export function useSpeech() {
         lang: "pt-BR",
         interimResults: true,
         continuous: true,
-        maxAlternatives: 1,
+        maxAlternatives: 5,
         contextualStrings: CONTEXT,
+        iosTaskHint: "dictation",
+        androidIntentOptions: {
+          EXTRA_LANGUAGE_MODEL: "free_form",
+        },
       });
       setListening(true);
     } catch {

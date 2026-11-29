@@ -3,6 +3,8 @@ import { dayStats } from "./stats";
 import { installmentInfo } from "./reminders";
 import { partState } from "./parts";
 import { parseSpoken } from "./voice";
+import { fixSpeech } from "./speechFix";
+import { reserveTotal } from "./reserve";
 import { fuelStats } from "./fuel";
 import { dueInfo, formatDate } from "./dates";
 import type { AppState, FuelLog, ProfileMode, Shift, TxType, Vehicle } from "./types";
@@ -99,7 +101,13 @@ function topTags(state: AppState, p: Period) {
 export type AssistantCtx = {
   state: AppState;
   vehicle: Vehicle;
-  addTx: (input: { type: TxType; amount: number; tag: string; note?: string }) => { autoStarted: boolean };
+  addTx: (input: {
+    type: TxType;
+    amount: number;
+    tag: string;
+    note?: string;
+    silent?: boolean;
+  }) => { autoStarted: boolean };
   removeTx: (id: string) => void;
   beginShift: () => boolean;
   stopShift: () => Promise<Shift | null>;
@@ -134,6 +142,7 @@ const HELP = [
   "• “Rodei 200 km hoje”",
   "• “Quanto gastei essa semana?”",
   "• “Quanto falta para a meta?”",
+  "• “Quanto tenho na reserva?” / “Guarda 50 na reserva”",
   "• “Qual minha média de combustível?”",
   "• “Quanto tenho de contas em aberto?”",
   "• “Quantos km rodei hoje?” / “Abre as viagens”",
@@ -150,6 +159,7 @@ const HELP_PERSONAL = [
   "• “Abasteci 20 litros, 150 reais, odômetro 45200”",
   "• “Rodei 120 km hoje”",
   "• “Quanto gastei esse mês?”",
+  "• “Quanto tenho na reserva?” / “Guarda 50 na reserva”",
   "• “Qual minha média de combustível?”",
   "• “Quanto tenho de contas em aberto?”",
   "• “Quando vence o documento da moto?”",
@@ -159,7 +169,7 @@ const HELP_PERSONAL = [
 
 export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantReply> {
   const raw = input.trim();
-  const t = norm(raw);
+  const t = fixSpeech(raw);
   const { state, vehicle } = ctx;
   const today = dayStats(state);
 
@@ -173,6 +183,60 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     return {
       text: `Apaguei o último: ${last.tag} ${brl(last.amount)}.`,
       tone: "ok",
+    };
+  }
+
+  // ---------- reserva de emergência ----------
+  if (/reserva/.test(t)) {
+    const total = reserveTotal(state.tx);
+    const goal = state.settings.reserveGoal;
+    const putting =
+      /(guarda|guardar|separa|separar|coloca|colocar|bota|botar|poe|por|junta|juntar)/.test(t);
+    const taking = /(usar|usa|tira|tirar|pega|pegar|retira|retirar|saca|sacar)/.test(t);
+    // aceita "50" e também "cinquenta"
+    const value = numberIn(t) ?? parseSpoken(t)?.amount ?? null;
+
+    if ((putting || taking) && value && value > 0) {
+      if (taking && value > total) {
+        return { text: `Você só tem ${brl(total)} na reserva.`, tone: "alert" };
+      }
+      ctx.addTx({
+        type: putting ? "out" : "in",
+        amount: value,
+        tag: "Reserva",
+        note: putting ? "Guardado na reserva" : "Usado da reserva",
+        silent: true,
+      });
+      const next = putting ? total + value : total - value;
+      return {
+        text: putting
+          ? `Guardei ${brl(value)} na reserva. Agora você tem ${brl(next)}.`
+          : `Tirei ${brl(value)} da reserva. Agora você tem ${brl(next)}.`,
+        tone: "ok",
+        undo: "ok",
+      };
+    }
+
+    if (goal <= 0) {
+      return {
+        text:
+          total > 0
+            ? `Você tem ${brl(total)} na reserva. Defina uma meta para saber quanto falta.`
+            : "Sua reserva está em zero. Em Grana você define a meta e guarda um valor.",
+        tone: "info",
+        route: "/grana",
+      };
+    }
+    const falta = Math.max(0, goal - total);
+    return {
+      text:
+        falta <= 0
+          ? `Reserva completa: ${brl(total)} de ${brl(goal)}.`
+          : `Você tem ${brl(total)} na reserva. Faltam ${brl(falta)} para a meta de ${brl(
+              goal
+            )} (${Math.round((total / goal) * 100)}%).`,
+      tone: falta <= 0 ? "ok" : "info",
+      route: "/grana",
     };
   }
 
@@ -390,7 +454,7 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     ) && !isQuery;
 
   if (!isQuery && isAdd) {
-    const p = parseSpoken(raw);
+    const p = parseSpoken(fixSpeech(raw));
     if (!p) {
       return {
         text: "Entendi que você quer lançar, mas não achei o valor. Tente “Gastei 50 de gasolina”.",
@@ -452,12 +516,16 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
   if (/meta/.test(t)) {
     const goal = state.settings.dailyGoal;
     const falta = Math.max(0, goal - today.net);
-    if (goal <= 0) return { text: "Você ainda não definiu uma meta diária.", tone: "info" };
+    if (goal <= 0)
+      return {
+        text: "Você ainda não definiu uma meta de lucro. Toque na meta do painel para definir.",
+        tone: "info",
+      };
     return {
       text:
         falta <= 0
-          ? `Meta batida: ${brl(today.net)} de ${brl(goal)}. Sobrou ${brl(today.net - goal)}.`
-          : `Faltam ${brl(falta)} para a meta de ${brl(goal)}. Você está em ${Math.round(
+          ? `Meta de lucro batida: ${brl(today.net)} de ${brl(goal)}. Sobrou ${brl(today.net - goal)}.`
+          : `Faltam ${brl(falta)} de lucro para a meta de ${brl(goal)}. Você está em ${Math.round(
               (today.net / goal) * 100
             )}%.`,
       tone: falta <= 0 ? "ok" : "info",
