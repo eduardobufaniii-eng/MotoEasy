@@ -49,6 +49,11 @@ const TOUR: Record<ProfileMode, TourItem[]> = {
       desc: "Óleo, peças, parcela e combustível. O app avisa antes de vencer.",
     },
     {
+      icon: "document-text-outline",
+      title: "Documentos",
+      desc: "CRLV, IPVA e seguro. Envie o PDF ou a foto e o app preenche RENAVAM, placa e chassi.",
+    },
+    {
       icon: "water-outline",
       title: "Combustível",
       desc: "Com litros e odômetro, o app calcula sua média real de km por litro.",
@@ -79,6 +84,11 @@ const TOUR: Record<ProfileMode, TourItem[]> = {
       icon: "construct-outline",
       title: "Moto",
       desc: "Peças, óleo e financiamento. O app avisa quando está perto da troca.",
+    },
+    {
+      icon: "document-text-outline",
+      title: "Documentos",
+      desc: "CRLV, IPVA e seguro. Envie o PDF ou a foto e o app preenche RENAVAM, placa e chassi.",
     },
     {
       icon: "location-outline",

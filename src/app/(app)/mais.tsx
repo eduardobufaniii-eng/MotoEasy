@@ -216,7 +216,7 @@ export default function Mais() {
     {
       icon: "document-text-outline" as const,
       title: "Documentos e vencimentos",
-      desc: "CRLV, IPVA, licenciamento e seguro com aviso",
+      desc: "CRLV, IPVA, licenciamento e seguro. Leia o PDF ou a foto e o app preenche.",
       route: "/documentos",
     },
     {

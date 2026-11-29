@@ -140,6 +140,7 @@ const HELP = [
   "• “Procura para mim acessórios da minha moto no Mercado Livre e na Shopee”",
   "• “Abre as contas” / “Iniciar turno” / “Encerrar turno”",
   "• “Como estão as peças?” / “Quando vence a parcela?”",
+  "• “Quando vence o documento?” / “Abre os documentos”",
 ].join("\n");
 
 const HELP_PERSONAL = [
