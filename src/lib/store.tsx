@@ -246,8 +246,8 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     setSyncState("syncing");
     const res = await runSync(db, userId);
     syncingRef.current = false;
-    setBooted(true);
     if (!res.ok) {
+      setBooted(true);
       setSyncState("error");
       setSyncWarning(null);
       return;
@@ -259,6 +259,8 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
       const fresh = await repo.loadState(db, { demo: false });
       commit(fresh);
     }
+    // só libera o app depois que o estado já reflete o que veio da nuvem
+    setBooted(true);
   }, [userId, commit]);
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import {
   Stack,
   router,
+  useGlobalSearchParams,
   useRootNavigationState,
   useRouter,
   useSegments,
@@ -180,16 +181,22 @@ function FuelNotifier() {
 function OnboardingGate() {
   const { state, booted } = useStore();
   const segments = useSegments();
+  const params = useGlobalSearchParams<{ replay?: string }>();
   const router = useRouter();
 
   useEffect(() => {
     // espera a primeira sincronização: quem já fez o tutorial em outro celular
     // não pode cair no tutorial de novo
     if (!booted) return;
-    if (!state.settings.onboarded && segments[0] !== "boas-vindas") {
+    const inTutorial = segments[0] === "boas-vindas";
+    const replaying = params.replay === "1";
+    if (!state.settings.onboarded && !inTutorial) {
       router.replace("/boas-vindas");
+    } else if (state.settings.onboarded && inTutorial && !replaying) {
+      // a nuvem trouxe o tutorial já feito: sai da tela e entra no app
+      router.replace("/");
     }
-  }, [state.settings.onboarded, booted, segments, router]);
+  }, [state.settings.onboarded, booted, segments, params.replay, router]);
 
   return null;
 }
