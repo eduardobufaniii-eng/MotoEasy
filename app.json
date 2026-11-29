@@ -2,7 +2,7 @@
   "expo": {
     "name": "No Corre!",
     "slug": "no-corre",
-    "version": "0.3.5",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "nocorre",
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "app.nocorre.motoboy",
-      "versionCode": 3,
+      "versionCode": 4,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
@@ -75,6 +75,13 @@
             "com.google.android.googlequicksearchbox",
             "com.google.android.tts"
           ]
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Acessamos suas fotos para você enviar o documento da moto e preencher os dados sozinho.",
+          "cameraPermission": "Usamos a câmera para fotografar o documento da moto e preencher os dados sozinho."
         }
       ],
       "expo-web-browser",

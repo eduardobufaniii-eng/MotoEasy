@@ -536,6 +536,30 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     };
   }
 
+  if (/(renavam|placa|chassi)/.test(t)) {
+    const withFields = state.docs.filter(
+      (d) => d.vehicleId === vehicle.id && d.fields && Object.keys(d.fields).length > 0
+    );
+    const f = (withFields.find((d) => d.kind === "crlv") ?? withFields[0])?.fields;
+    if (!f) {
+      return {
+        text: "Ainda não tenho os dados do documento. Abra Documentos e envie o PDF ou a foto do CRLV.",
+        tone: "info",
+        route: "/documentos",
+      };
+    }
+    const model = [f.brand, f.model].filter(Boolean).join(" ");
+    const lines = [
+      f.plate ? `• Placa: ${f.plate}` : "",
+      f.renavam ? `• RENAVAM: ${f.renavam}` : "",
+      f.chassis ? `• Chassi: ${f.chassis}` : "",
+      model ? `• ${model}${f.yearModel ? ` (${f.yearModel})` : ""}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return { text: `Dados da ${vehicle.alias}:\n${lines}`, tone: "ok", route: "/documentos" };
+  }
+
   if (/(document|crlv|ipva|licenciamento|detran|seguro)/.test(t)) {
     const docs = state.docs
       .filter((d) => d.vehicleId === vehicle.id)
@@ -574,17 +598,27 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     };
   }
 
-  if (/(parcela|financiamento|prestacao|vence|vencimento)/.test(t)) {
+  if (/(parcela|financiamento|prestacao|vence|vencimento|paguei|pagas|quitad)/.test(t)) {
     const inst = installmentInfo(vehicle);
     if (!inst) return { text: "Não tem parcela configurada para essa moto.", tone: "info" };
+    const resumo = `${inst.paid} de ${inst.total} pagas · já pago ${money(
+      inst.paidValue
+    )} · falta ${money(inst.remainingValue)}`;
+    if (inst.done) {
+      return {
+        text: `Financiamento quitado: ${money(inst.totalValue)} pagos em ${inst.total} parcelas.`,
+        tone: "ok",
+      };
+    }
+    const situacao = inst.paidThisMonth
+      ? "A parcela deste mês já está paga."
+      : inst.overdue
+      ? `A parcela de ${money(inst.amount)} está atrasada (venceu dia ${inst.due.getDate()}).`
+      : `A parcela de ${money(inst.amount)} vence dia ${inst.due.getDate()} (${inst.days} dia${
+          inst.days === 1 ? "" : "s"
+        }).`;
     return {
-      text: inst.paidThisMonth
-        ? `Parcela deste mês já paga. ${inst.paid} de ${inst.total} pagas, faltam ${inst.remaining}.`
-        : inst.overdue
-        ? `Parcela de ${money(inst.amount)} está atrasada (vencia dia ${inst.due.getDate()}).`
-        : `Parcela de ${money(inst.amount)} vence dia ${inst.due.getDate()} (${inst.days} dia${
-            inst.days === 1 ? "" : "s"
-          }). ${inst.paid} de ${inst.total} pagas.`,
+      text: `${situacao}\n${resumo}`,
       tone: inst.overdue ? "alert" : "info",
     };
   }

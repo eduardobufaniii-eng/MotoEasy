@@ -139,16 +139,34 @@ export type Part = {
 
 export type DocKind = "crlv" | "ipva" | "licenciamento" | "seguro" | "outro";
 
+/** Dados que o app lê do documento da moto (CRLV). */
+export type DocFields = {
+  renavam?: string;
+  plate?: string;
+  chassis?: string;
+  brand?: string;
+  model?: string;
+  yearFab?: string;
+  yearModel?: string;
+  category?: string;
+  fuel?: string;
+  exercise?: string;
+  city?: string;
+  uf?: string;
+};
+
 /** Documento da moto com vencimento (CRLV, IPVA, seguro...). */
 export type VehicleDoc = {
   id: string;
   vehicleId: string;
   kind: DocKind;
   name: string;
-  /** data de vencimento em AAAA-MM-DD */
+  /** data de vencimento em AAAA-MM-DD (vazio quando não tem data) */
   dueDate: string;
   amount?: number;
   note?: string | null;
+  /** dados lidos do documento, quando houver */
+  fields?: DocFields | null;
   updatedAt?: string;
 };
 

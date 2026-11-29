@@ -125,7 +125,7 @@ export default function Painel() {
     .reduce((a, t) => a + t.amount, 0);
   const inst = installmentInfo(vehicle);
   const instAlert =
-    inst && !inst.paidThisMonth && (inst.overdue || inst.dueToday || inst.days <= 5)
+    inst && !inst.done && !inst.paidThisMonth && (inst.overdue || inst.dueToday || inst.days <= 5)
       ? inst
       : null;
 
@@ -572,7 +572,8 @@ export default function Painel() {
                     : `Parcela da moto em ${instAlert.days} dia${instAlert.days > 1 ? "s" : ""}`}
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                  {money(instAlert.amount)} · {instAlert.paid} de {instAlert.total} pagas
+                  {money(instAlert.amount)} · falta {money(instAlert.remainingValue)} ({instAlert.remaining}{" "}
+                  de {instAlert.total})
                 </T>
               </View>
             </View>

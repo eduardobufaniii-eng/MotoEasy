@@ -15,6 +15,7 @@ import { keyOf, uid } from "./format";
 import type {
   AppState,
   Bill,
+  DocFields,
   FuelLog,
   Part,
   ProfileMode,
@@ -92,6 +93,7 @@ type Ctx = {
     dueDate: string;
     amount?: number;
     note?: string;
+    fields?: DocFields | null;
   }) => void;
   updateDoc: (id: string, patch: Partial<VehicleDoc>) => void;
   removeDoc: (id: string) => void;
@@ -812,6 +814,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
               ? Math.round(Math.max(0, input.amount) * 100) / 100
               : undefined,
           note: input.note?.trim() || null,
+          fields: input.fields ?? null,
           updatedAt: nowIso(),
         };
         const docs = [...s.docs, doc];
@@ -836,6 +839,12 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
                       : undefined
                     : d.amount,
                 note: patch.note !== undefined ? patch.note?.trim() || null : d.note,
+                fields:
+                  patch.fields !== undefined
+                    ? patch.fields && Object.keys(patch.fields).length > 0
+                      ? patch.fields
+                      : null
+                    : d.fields,
                 updatedAt: nowIso(),
               }
             : d

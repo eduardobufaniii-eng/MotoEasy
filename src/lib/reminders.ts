@@ -21,7 +21,17 @@ export type InstallmentInfo = {
   paid: number;
   total: number;
   amount: number;
+  /** quanto já foi pago em reais */
+  paidValue: number;
+  /** quanto ainda falta pagar em reais */
+  remainingValue: number;
+  /** valor total do financiamento em reais */
+  totalValue: number;
+  /** true quando todas as parcelas foram pagas */
+  done: boolean;
 };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const keyOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -30,7 +40,10 @@ export function installmentInfo(v: Vehicle, now = new Date()): InstallmentInfo |
   const total = Math.max(0, Math.round(v.installmentTotal || 0));
   const paid = Math.min(Math.max(0, Math.round(v.installmentPaid || 0)), total);
   const remaining = Math.max(0, total - paid);
-  if (total <= 0 || remaining <= 0) return null;
+  if (total <= 0) return null;
+
+  const amount = Math.max(0, v.installmentAmount || 0);
+  const done = remaining <= 0;
 
   const day = Math.min(28, Math.max(1, Math.round(v.installmentDay || 10)));
   const paidThisMonth = v.installmentLastPaid === monthKey(now);
@@ -40,8 +53,8 @@ export function installmentInfo(v: Vehicle, now = new Date()): InstallmentInfo |
 
   const diff = due.getTime() - now.getTime();
   const days = Math.ceil(diff / DAY);
-  const overdue = !paidThisMonth && diff < 0;
-  const dueToday = !paidThisMonth && keyOf(due) === keyOf(now);
+  const overdue = !done && !paidThisMonth && diff < 0;
+  const dueToday = !done && !paidThisMonth && keyOf(due) === keyOf(now);
 
   return {
     due,
@@ -52,7 +65,11 @@ export function installmentInfo(v: Vehicle, now = new Date()): InstallmentInfo |
     remaining,
     paid,
     total,
-    amount: Math.max(0, v.installmentAmount || 0),
+    amount,
+    paidValue: round2(paid * amount),
+    remainingValue: round2(remaining * amount),
+    totalValue: round2(total * amount),
+    done,
   };
 }
 
@@ -263,7 +280,7 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
 
   await cancelScheduled();
 
-  if (inst) {
+  if (inst && !inst.done) {
     const dueTrigger = {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: inst.due,

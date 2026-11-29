@@ -291,6 +291,23 @@ export default function Moto() {
   const alcCost = vehicle.alcKm > 0 ? vehicle.alcPrice / vehicle.alcKm : 0;
   const best = alcCost > 0 && alcCost < gasCost ? "álcool" : "gasolina";
   const inst = installmentInfo(vehicle);
+
+  const instPreview = useMemo(() => {
+    const amount = parseAmount(instForm.amount);
+    const total = Math.max(0, Math.round(parseAmount(instForm.total) || 0));
+    const paidRaw = Math.max(0, Math.round(parseAmount(instForm.paid) || 0));
+    if (!Number.isFinite(amount) || amount <= 0 || total <= 0) return null;
+    const paid = Math.min(paidRaw, total);
+    const remaining = Math.max(0, total - paid);
+    return {
+      total,
+      paid,
+      remaining,
+      paidValue: Math.round(paid * amount * 100) / 100,
+      remainingValue: Math.round(remaining * amount * 100) / 100,
+      totalValue: Math.round(total * amount * 100) / 100,
+    };
+  }, [instForm.amount, instForm.total, instForm.paid]);
   const modelInfo = motoModelInfo(vehicle);
   const realFuel = vehicle.fuelType === "alc" ? "alc" : "gas";
   const realStats = fuelStats(
@@ -570,6 +587,8 @@ export default function Moto() {
 
   const instBadge = !inst
     ? "Sem parcela"
+    : inst.done
+    ? "Quitada"
     : inst.overdue
     ? "Atrasada"
     : inst.dueToday
@@ -703,16 +722,62 @@ export default function Moto() {
                   {money(inst.amount)}
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                  {inst.paid} de {inst.total} pagas · faltam {inst.remaining}
+                  {inst.paid} de {inst.total} pagas
+                  {inst.done ? " · financiamento quitado" : ` · faltam ${inst.remaining}`}
                 </T>
               </View>
-              <T size={11} weight="semi" color={instTint}>
-                {inst.due.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
-              </T>
+              {inst.done ? (
+                <T size={11} weight="semi" color={c.accent}>
+                  Quitada
+                </T>
+              ) : (
+                <T size={11} weight="semi" color={instTint}>
+                  {inst.due.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+                </T>
+              )}
             </Row>
             <View style={{ marginTop: 10 }}>
               <Bar pct={inst.total > 0 ? inst.paid / inst.total : 0} color={instTint} height={6} />
             </View>
+
+            <Row style={{ marginTop: 12, gap: 8, alignItems: "stretch" }}>
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: c.panel2,
+                  borderRadius: 12,
+                  paddingVertical: 9,
+                  paddingHorizontal: 11,
+                }}
+              >
+                <T size={8.5} color={c.muted2} style={{ letterSpacing: 0.5 }}>
+                  JÁ PAGO
+                </T>
+                <T size={15} weight="displayBold" color={c.accent} style={{ marginTop: 2 }}>
+                  {money(inst.paidValue)}
+                </T>
+              </View>
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: c.panel2,
+                  borderRadius: 12,
+                  paddingVertical: 9,
+                  paddingHorizontal: 11,
+                }}
+              >
+                <T size={8.5} color={c.muted2} style={{ letterSpacing: 0.5 }}>
+                  FALTA PAGAR
+                </T>
+                <T size={15} weight="displayBold" style={{ marginTop: 2 }}>
+                  {money(inst.remainingValue)}
+                </T>
+              </View>
+            </Row>
+            <T size={9.5} color={c.muted2} style={{ marginTop: 7 }}>
+              Total do financiamento: {money(inst.totalValue)} em {inst.total} parcelas.
+            </T>
+
             {inst.overdue || inst.dueToday ? (
               <T size={10.5} color={instTint} style={{ marginTop: 9 }}>
                 {inst.overdue
@@ -721,7 +786,7 @@ export default function Moto() {
               </T>
             ) : null}
             <Row style={{ marginTop: 12, gap: 8 }}>
-              {!inst.paidThisMonth ? (
+              {!inst.done && !inst.paidThisMonth ? (
                 <Btn
                   title="Já paguei"
                   icon="checkmark"
@@ -1236,6 +1301,57 @@ export default function Moto() {
           <T size={10} color={c.muted2}>
             A cada mês pago, o app soma uma parcela e recalcula quantas faltam.
           </T>
+
+          {instPreview ? (
+            <View
+              style={{
+                backgroundColor: c.panel2,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: c.line,
+                padding: 12,
+                gap: 9,
+              }}
+            >
+              <Row>
+                <Label>Resumo do financiamento</Label>
+                <Badge
+                  text={instPreview.remaining === 0 ? "Quitado" : `${instPreview.total}x`}
+                  color={instPreview.remaining === 0 ? c.accent : c.muted}
+                />
+              </Row>
+              <Row style={{ gap: 8, alignItems: "stretch" }}>
+                <View style={{ flex: 1 }}>
+                  <T size={8.5} color={c.muted2} style={{ letterSpacing: 0.5 }}>
+                    JÁ PAGO
+                  </T>
+                  <T size={16} weight="displayBold" color={c.accent} style={{ marginTop: 2 }}>
+                    {money(instPreview.paidValue)}
+                  </T>
+                  <T size={9} color={c.muted2} style={{ marginTop: 1 }}>
+                    {instPreview.paid} parcela{instPreview.paid === 1 ? "" : "s"}
+                  </T>
+                </View>
+                <View style={{ width: 1, backgroundColor: c.line }} />
+                <View style={{ flex: 1 }}>
+                  <T size={8.5} color={c.muted2} style={{ letterSpacing: 0.5 }}>
+                    FALTA PAGAR
+                  </T>
+                  <T size={16} weight="displayBold" style={{ marginTop: 2 }}>
+                    {money(instPreview.remainingValue)}
+                  </T>
+                  <T size={9} color={c.muted2} style={{ marginTop: 1 }}>
+                    {instPreview.remaining} parcela{instPreview.remaining === 1 ? "" : "s"}
+                  </T>
+                </View>
+              </Row>
+              <T size={9.5} color={c.muted2}>
+                Total de {money(instPreview.totalValue)} em {instPreview.total} parcelas de{" "}
+                {money(instPreview.totalValue / instPreview.total)}.
+              </T>
+            </View>
+          ) : null}
+
           <Btn title="Salvar parcela" icon="checkmark" onPress={saveInst} />
         </View>
       </Sheet>
