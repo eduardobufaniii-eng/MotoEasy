@@ -9,7 +9,7 @@ Ela **não guarda arquivo nenhum**: o documento é usado só na leitura e descar
 ## 1. Pegar a chave gratuita
 
 1. Abra <https://aistudio.google.com/apikey> com uma conta Google.
-2. Clique em **Create API key** e copie a chave (`AIza...`).
+2. Clique em **Create API key** e copie a chave (começa com `AIza` ou `AQ.`).
 3. Não precisa de cartão de crédito. O plano gratuito tem cota diária.
 
 ## 2. Configurar o segredo no Supabase

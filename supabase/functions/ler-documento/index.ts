@@ -175,20 +175,22 @@ async function generate(
       }),
     });
 
-  let res = await call(true);
-  if (res.status === 400) {
-    const err = (await res.clone().json().catch(() => ({}))) as GeminiBody;
-    if (/thinking/i.test(err.error?.message ?? "")) {
-      res = await call(false);
-    }
+  const withThinking = /^gemini-2\.5/.test(model);
+  let res = await call(withThinking);
+  // O thinkingBudget 0 só existe nos modelos 2.5. Nos modelos novos o 400 vem
+  // com mensagem genérica, então a chamada é refeita sem thinking.
+  if (res.status === 400 && withThinking) {
+    res = await call(false);
   }
 
   if (res.status === 429) {
     throw new HttpError(429, "Muitas leituras em pouco tempo. Espere um minuto e tente de novo.");
   }
-  if (res.status === 400 || res.status === 403) {
-    const err = (await res.clone().json().catch(() => ({}))) as GeminiBody;
+  if (res.status === 403) {
     throw new HttpError(503, "A chave da leitura automática não tem permissão para ler documentos.");
+  }
+  if (res.status === 400) {
+    throw new HttpError(503, "O leitor não aceitou esse arquivo. Tente outra foto ou o PDF.");
   }
   if (!res.ok) {
     throw new HttpError(503, "O leitor de documentos falhou agora. Tente de novo em instantes.");
