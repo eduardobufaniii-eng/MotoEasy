@@ -105,9 +105,7 @@ entregador, motoboy, iFood, Uber, 99Food, ganhos, gastos, moto, manutenção, qu
 
 ## Conta de teste para a revisão
 
-- E-mail: `loja.demo@nocorre.local`
-- Senha: `LojaDemo2026!`
-- A conta já vem com moto, turnos, ganhos, gastos, documentos e abastecimentos de exemplo.
+A conta de revisão é enviada à parte, no formulário da Play Console, para não deixar senha em repositório público. Ela já vem com moto, turnos, ganhos, gastos, documentos e abastecimentos de exemplo.
 
 Apague a conta depois da aprovação, se preferir.
 
