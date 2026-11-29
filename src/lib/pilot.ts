@@ -1,7 +1,7 @@
 import { dueInfo } from "./dates";
 import { money } from "./format";
 import { goalPlan } from "./goals";
-import { partState, vehicleOilPart } from "./parts";
+import { partState } from "./parts";
 import { dayStats } from "./stats";
 import type { AppState, Vehicle } from "./types";
 
@@ -62,20 +62,22 @@ export function pilotTips(state: AppState, vehicle: Vehicle, now = new Date()): 
     }
   }
 
-  const oil = vehicleOilPart(vehicle);
-  const oilState = partState(oil, vehicle.km);
-  if (oilState.status !== "ok") {
-    tips.push({
-      id: "oleo",
-      tone: oilState.status === "late" ? "warn" : "info",
-      title: oilState.status === "late" ? "Óleo passou da hora" : "Óleo chegando na troca",
-      body:
-        oilState.remaining < 0
-          ? `Já passou ${Math.abs(oilState.remaining)} km da troca. Melhor não esticar.`
-          : `Faltam ${oilState.remaining} km. Já vale separar o dinheiro da troca.`,
-      route: "/moto",
-      cta: "Ver moto",
-    });
+  const oil = state.parts.find((p) => p.vehicleId === vehicle.id && p.key === "oleo");
+  if (oil) {
+    const oilState = partState(oil, vehicle.km);
+    if (oilState.status !== "ok") {
+      tips.push({
+        id: "oleo",
+        tone: oilState.status === "late" ? "warn" : "info",
+        title: oilState.status === "late" ? "Óleo passou da hora" : "Óleo chegando na troca",
+        body:
+          oilState.remaining < 0
+            ? `Já passou ${Math.abs(oilState.remaining)} km da troca. Melhor não esticar.`
+            : `Faltam ${oilState.remaining} km. Já vale separar o dinheiro da troca.`,
+        route: "/moto",
+        cta: "Ver moto",
+      });
+    }
   }
 
   const nextDoc = state.docs

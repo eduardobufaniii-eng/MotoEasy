@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -21,15 +21,11 @@ import {
 import { PartsCard } from "@/components/PartsCard";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
-import { oilProgress } from "@/lib/stats";
 import { money, num, parseAmount } from "@/lib/format";
 import {
   MOTO_MODELS,
   PART_CATALOG,
-  mercadoLivreUrl,
   motoModelInfo,
-  shopeeUrl,
-  vehicleOilPart,
   type PartDef,
 } from "@/lib/parts";
 import { installmentInfo } from "@/lib/reminders";
@@ -90,8 +86,6 @@ type VForm = {
   gasKm: string;
   alcPrice: string;
   alcKm: string;
-  oilLastKm: string;
-  oilInterval: string;
 };
 
 type TimeForm = {
@@ -216,9 +210,6 @@ export default function Moto() {
   const { confirm } = useConfirm();
   const router = useRouter();
 
-  const openBuy = (url: string) =>
-    Linking.openURL(url).catch(() => show("Não consegui abrir o link.", "alert-circle"));
-
   const [editOpen, setEditOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [partOpen, setPartOpen] = useState(false);
@@ -244,8 +235,6 @@ export default function Moto() {
     gasKm: "",
     alcPrice: "",
     alcKm: "",
-    oilLastKm: "",
-    oilInterval: "",
   });
   const [newForm, setNewForm] = useState<VForm>({
     alias: "",
@@ -257,8 +246,6 @@ export default function Moto() {
     gasKm: "",
     alcPrice: "",
     alcKm: "",
-    oilLastKm: "0",
-    oilInterval: "2000",
   });
   const [instForm, setInstForm] = useState({
     amount: "",
@@ -278,13 +265,10 @@ export default function Moto() {
       gasKm: String(vehicle.gasKm),
       alcPrice: String(vehicle.alcPrice),
       alcKm: String(vehicle.alcKm),
-      oilLastKm: String(vehicle.oilLastKm),
-      oilInterval: String(vehicle.oilInterval),
     });
     setEditOpen(true);
   };
 
-  const oil = oilProgress(vehicle);
   const fuelType = vehicle.fuelType ?? "flex";
   const fuelLabel = fuelType === "gas" ? "Só gasolina" : fuelType === "alc" ? "Só álcool" : "Flex";
   const gasCost = vehicle.gasKm > 0 ? vehicle.gasPrice / vehicle.gasKm : 0;
@@ -345,8 +329,6 @@ export default function Moto() {
       gasKm: n(form.gasKm, vehicle.gasKm),
       alcPrice: n(form.alcPrice, vehicle.alcPrice),
       alcKm: n(form.alcKm, vehicle.alcKm),
-      oilLastKm: Math.round(n(form.oilLastKm, vehicle.oilLastKm)),
-      oilInterval: Math.round(n(form.oilInterval, vehicle.oilInterval)),
     });
     setEditOpen(false);
     show("Moto atualizada.");
@@ -363,8 +345,6 @@ export default function Moto() {
       gasKm: "",
       alcPrice: "",
       alcKm: "",
-      oilLastKm: "0",
-      oilInterval: "2000",
     });
     setNewOpen(true);
   };
@@ -648,46 +628,6 @@ export default function Moto() {
         <T size={11.5} color={c.muted} style={{ marginTop: 4 }}>
           {vehicle.model} · {vehicle.year}
         </T>
-        <View style={{ marginTop: 14, gap: 7 }}>
-          <Row>
-            <T size={10.5} weight="semi" color={c.muted}>
-              Óleo: {oil.since} km rodados
-            </T>
-            <T
-              size={10.5}
-              weight="bold"
-              color={oil.pct >= 1 ? c.red : oil.pct >= 0.8 ? c.amber : c.muted}
-            >
-              {oil.pct >= 1
-                ? "Troca atrasada"
-                : `Faltam ${Math.max(0, vehicle.oilInterval - oil.since)} km`}
-            </T>
-          </Row>
-          <Bar
-            pct={oil.pct}
-            color={oil.pct >= 1 ? c.red : oil.pct >= 0.8 ? c.amber : c.accent}
-          />
-          {oil.pct >= 0.8 ? (
-            <Row style={{ marginTop: 10, gap: 8 }}>
-              <Btn
-                title="Mercado Livre"
-                icon="cart-outline"
-                small
-                variant="soft"
-                onPress={() => openBuy(mercadoLivreUrl(vehicleOilPart(vehicle), vehicle))}
-                style={{ flex: 1 }}
-              />
-              <Btn
-                title="Shopee"
-                icon="cart-outline"
-                small
-                variant="ghost"
-                onPress={() => openBuy(shopeeUrl(vehicleOilPart(vehicle), vehicle))}
-                style={{ flex: 1 }}
-              />
-            </Row>
-          ) : null}
-        </View>
         <Row style={{ marginTop: 14, gap: 8 }}>
           <Btn title="Editar moto" icon="create-outline" variant="ghost" small onPress={openEdit} style={{ flex: 1 }} />
           <Btn title="Adicionar peça" icon="add" variant="soft" small onPress={() => setPartOpen(true)} style={{ flex: 1 }} />
@@ -921,7 +861,7 @@ export default function Moto() {
       </View>
 
       <View style={{ marginTop: 12 }}>
-        <PartsCard showLinks includeOil={false} />
+        <PartsCard showLinks />
       </View>
 
       <Card style={{ marginTop: 12 }}>
@@ -1072,15 +1012,6 @@ export default function Moto() {
               </View>
             </Row>
           ) : null}
-          <Divider />
-          <Row style={{ gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Field label="Óleo trocado em (km)" value={form.oilLastKm} onChangeText={(v) => setForm({ ...form, oilLastKm: v })} keyboardType="number-pad" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Field label="Intervalo do óleo" value={form.oilInterval} onChangeText={(v) => setForm({ ...form, oilInterval: v })} keyboardType="number-pad" />
-            </View>
-          </Row>
           <Btn title="Salvar" icon="checkmark" onPress={saveVehicle} />
           {vehicles.length > 1 ? (
             <Btn

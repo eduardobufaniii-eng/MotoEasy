@@ -30,7 +30,7 @@ import type {
   Vehicle,
   VehicleDoc,
 } from "./types";
-import { makePart, type PartDef } from "./parts";
+import { makePart, PART_CATALOG, type PartDef } from "./parts";
 import { todayIso } from "./dates";
 import { syncReminders } from "./reminders";
 import { clearRemote, syncNow as runSync } from "./sync";
@@ -280,6 +280,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         // conta nova começa vazia: o tutorial ensina a cadastrar a moto
         let loaded = await repo.loadState(handle, { demo: false });
         loaded = await healStale(handle, loaded);
+        loaded = await migrateOilToPart(handle, loaded);
         if (!alive) return;
         settled = true;
         clearTimeout(slow);
@@ -540,8 +541,21 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         const parts = s.parts.map((p) =>
           p.id === id ? { ...p, lastKm: v?.km ?? 0, updatedAt: nowIso() } : p
         );
-        commit({ ...s, parts });
         const touched = parts.find((p) => p.id === id);
+        // Trocar o óleo pelo km também reinicia a manutenção por tempo.
+        let timeTasks = s.timeTasks;
+        if (
+          touched?.key === "oleo" &&
+          s.timeTasks.some((t) => t.vehicleId === touched.vehicleId && t.key === "oleo")
+        ) {
+          timeTasks = s.timeTasks.map((t) =>
+            t.vehicleId === touched.vehicleId && t.key === "oleo"
+              ? { ...t, lastDate: todayIso(), updatedAt: nowIso() }
+              : t
+          );
+          void repo.saveTimeTasks(db, timeTasks);
+        }
+        commit({ ...s, parts, timeTasks });
         if (touched) void repo.savePart(db, touched);
       },
 
@@ -592,22 +606,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         const vehicles = s.vehicles.map((v) =>
           v.id === s.activeVehicle ? { ...v, ...patch, updatedAt: nowIso() } : v
         );
-        // Trocar o óleo pelo km também reinicia a manutenção por tempo.
-        let timeTasks = s.timeTasks;
-        if (patch.oilLastKm !== undefined) {
-          const current = s.vehicles.find((v) => v.id === s.activeVehicle);
-          const changed =
-            current && Math.round(patch.oilLastKm) !== Math.round(current.oilLastKm);
-          if (changed && s.timeTasks.some((t) => t.vehicleId === s.activeVehicle && t.key === "oleo")) {
-            timeTasks = s.timeTasks.map((t) =>
-              t.vehicleId === s.activeVehicle && t.key === "oleo"
-                ? { ...t, lastDate: todayIso(), updatedAt: nowIso() }
-                : t
-            );
-            void repo.saveTimeTasks(db, timeTasks);
-          }
-        }
-        commit({ ...s, vehicles, timeTasks });
+        commit({ ...s, vehicles });
         const touched = vehicles.find((v) => v.id === s.activeVehicle);
         if (touched) void repo.saveVehicle(db, touched);
       },
@@ -636,8 +635,8 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
           gasKm: 38,
           alcPrice: 4.09,
           alcKm: 26,
-          oilLastKm: Math.max(0, Math.round(input.km)),
-          oilInterval: 2000,
+          oilLastKm: 0,
+          oilInterval: 0,
           installmentAmount: 0,
           installmentTotal: 0,
           installmentPaid: 0,
@@ -1394,6 +1393,41 @@ export function useStore() {
 
 export function useStoreMaybe() {
   return useContext(StoreCtx);
+}
+
+/**
+ * Antes o óleo era um campo da moto (oilLastKm/oilInterval) e a moto nova já
+ * nascia contando como se o óleo tivesse acabado de ser trocado. Agora o óleo é
+ * uma peça normal, cadastrada em "Peças": aqui a gente converte quem já tinha o
+ * dado para não perder a contagem.
+ */
+async function migrateOilToPart(handle: SQLiteDatabase, s: AppState): Promise<AppState> {
+  const pending = s.vehicles.filter(
+    (v) => v.oilLastKm > 0 && !s.parts.some((p) => p.vehicleId === v.id && p.key === "oleo")
+  );
+  if (pending.length === 0) return s;
+
+  const def = PART_CATALOG.find((d) => d.key === "oleo");
+  if (!def) return s;
+
+  const created: Part[] = pending.map((v) => ({
+    ...makePart(def, v.id, v.km, false, {
+      lastKm: v.oilLastKm,
+      intervalKm: v.oilInterval > 0 ? v.oilInterval : def.intervalKm,
+    }),
+    id: uid(),
+  }));
+  const migrated = s.vehicles.map((v) =>
+    pending.some((p) => p.id === v.id)
+      ? { ...v, oilLastKm: 0, oilInterval: 0, updatedAt: nowIso() }
+      : v
+  );
+
+  for (const p of created) await repo.savePart(handle, p);
+  for (const v of migrated) {
+    if (pending.some((p) => p.id === v.id)) await repo.saveVehicle(handle, v);
+  }
+  return { ...s, vehicles: migrated, parts: [...s.parts, ...created] };
 }
 
 async function healStale(handle: SQLiteDatabase, s: AppState): Promise<AppState> {

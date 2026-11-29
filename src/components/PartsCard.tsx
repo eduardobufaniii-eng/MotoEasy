@@ -9,14 +9,12 @@ import {
   budgetShopeeUrl,
   mercadoLivreUrl,
   motoModelInfo,
-  isOilPart,
   partDef,
   partIcon,
   partSize,
   partState,
   shopeeUrl,
   statusLabel,
-  vehicleOilPart,
 } from "@/lib/parts";
 import type { Part } from "@/lib/types";
 import { Badge, Bar, Btn, Card, Chip, Field, Label, Row, Sheet, T } from "./ui";
@@ -57,16 +55,14 @@ export function PartsCard({
   limit,
   onlyUrgent,
   showLinks = true,
-  includeOil = true,
   onSeeAll,
 }: {
   limit?: number;
   onlyUrgent?: boolean;
   showLinks?: boolean;
-  includeOil?: boolean;
   onSeeAll?: () => void;
 }) {
-  const { state, vehicle, replacePart, updatePart, removePart, updateVehicle } = useStore();
+  const { state, vehicle, replacePart, updatePart, removePart } = useStore();
   const { c } = useTheme();
   const { show } = useToast();
   const { confirm } = useConfirm();
@@ -78,9 +74,7 @@ export function PartsCard({
   const [intervalKm, setIntervalKm] = useState("");
 
   const ownParts = state.parts.filter((p) => p.vehicleId === vehicle.id);
-  // se o óleo já foi adicionado como peça, não duplica o alerta
-  const showOil = includeOil && !ownParts.some((p) => p.key === "oleo");
-  const items = (showOil ? [...ownParts, vehicleOilPart(vehicle)] : ownParts)
+  const items = ownParts
     .map((p) => ({ p, st: partState(p, vehicle.km) }))
     .sort((a, b) => b.st.pct - a.st.pct);
 
@@ -112,12 +106,6 @@ export function PartsCard({
       show("Intervalo de troca inválido.", "alert-circle");
       return;
     }
-    if (isOilPart(editing)) {
-      updateVehicle({ oilLastKm: Math.round(last), oilInterval: Math.round(interval) });
-      setEditing(null);
-      show("Óleo atualizado.");
-      return;
-    }
     updatePart(editing.id, {
       name: editing.name.trim() || editing.name,
       brand: brand.trim() || null,
@@ -130,19 +118,16 @@ export function PartsCard({
   };
 
   const markChanged = (p: Part) => {
-    if (isOilPart(p)) updateVehicle({ oilLastKm: Math.round(vehicle.km) });
-    else replacePart(p.id);
+    replacePart(p.id);
   };
 
   const resetKm = (p: Part, km: number) => {
-    if (isOilPart(p)) updateVehicle({ oilLastKm: Math.round(km) });
-    else updatePart(p.id, { lastKm: Math.round(km) });
+    updatePart(p.id, { lastKm: Math.round(km) });
   };
 
   if (onlyUrgent && urgent.length === 0) return null;
 
   const editingDef = editing ? partDef(editing.key) : null;
-  const editingIsOil = !!editing && isOilPart(editing);
   const sizeChips = editingDef?.tire
     ? [motoModelInfo(vehicle)?.front, motoModelInfo(vehicle)?.rear].filter(
         (x): x is string => !!x
@@ -260,7 +245,7 @@ export function PartsCard({
                       });
                       if (!ok) return;
                       markChanged(p);
-                      show(isOilPart(p) ? "Óleo marcado como trocado." : "Peça marcada como trocada.");
+                      show("Peça marcada como trocada.");
                     }}
                     hitSlop={6}
                     style={({ pressed }) => ({
@@ -337,42 +322,36 @@ export function PartsCard({
       <Sheet
         visible={!!editing}
         onClose={() => setEditing(null)}
-        title={editingIsOil ? "Editar óleo" : "Editar peça"}
-        subtitle={
-          editingIsOil ? "Última troca e intervalo do óleo do motor" : "Marca, medida e quilometragem"
-        }
+        title="Editar peça"
+        subtitle="Marca, medida e quilometragem"
       >
         {editing ? (
           <View style={{ gap: 13 }}>
-            {editingIsOil ? null : (
+            <Field
+              label="Peça"
+              value={editing.name}
+              onChangeText={(v) => setEditing({ ...editing, name: v })}
+            />
+            <View>
+              <Label>Marca</Label>
+              <Row style={{ gap: 8, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+                {(editingDef?.brands ?? []).map((b) => (
+                  <Chip
+                    key={b}
+                    label={b}
+                    active={brand === b}
+                    onPress={() => setBrand(brand === b ? "" : b)}
+                    small
+                  />
+                ))}
+              </Row>
               <Field
-                label="Peça"
-                value={editing.name}
-                onChangeText={(v) => setEditing({ ...editing, name: v })}
+                value={brand}
+                onChangeText={setBrand}
+                placeholder="Ou digite a marca"
+                style={{ marginTop: 8 }}
               />
-            )}
-            {editingIsOil ? null : (
-              <View>
-                <Label>Marca</Label>
-                <Row style={{ gap: 8, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
-                  {(editingDef?.brands ?? []).map((b) => (
-                    <Chip
-                      key={b}
-                      label={b}
-                      active={brand === b}
-                      onPress={() => setBrand(brand === b ? "" : b)}
-                      small
-                    />
-                  ))}
-                </Row>
-                <Field
-                  value={brand}
-                  onChangeText={setBrand}
-                  placeholder="Ou digite a marca"
-                  style={{ marginTop: 8 }}
-                />
-              </View>
-            )}
+            </View>
             {sizeChips.length > 0 ? (
               <View>
                 <Label>Medida</Label>
@@ -389,14 +368,12 @@ export function PartsCard({
                 </Row>
               </View>
             ) : null}
-            {editingIsOil ? null : (
-              <Field
-                label={sizeChips.length > 0 ? "Medida / modelo" : "Modelo / referência"}
-                value={model}
-                onChangeText={setModel}
-                placeholder={editingDef?.tire ? "Ex.: 90/90-18" : "Opcional"}
-              />
-            )}
+            <Field
+              label={sizeChips.length > 0 ? "Medida / modelo" : "Modelo / referência"}
+              value={model}
+              onChangeText={setModel}
+              placeholder={editingDef?.tire ? "Ex.: 90/90-18" : "Opcional"}
+            />
             <Row style={{ gap: 10 }}>
               <View style={{ flex: 1 }}>
                 <Field
@@ -455,26 +432,24 @@ export function PartsCard({
                 />
               </Card>
             ) : null}
-            <Btn title={editingIsOil ? "Salvar óleo" : "Salvar peça"} icon="checkmark" onPress={saveEdit} />
-            {editingIsOil ? null : (
-              <Btn
-                title="Remover peça"
-                icon="trash-outline"
-                variant="danger"
-                small
-                onPress={async () => {
-                  const id = editing.id;
-                  setEditing(null);
-                  const ok = await confirm({
-                    title: "Remover peça",
-                    message: "Quer parar de acompanhar essa peça?",
-                    confirmLabel: "Remover",
-                    tone: "danger",
-                  });
-                  if (ok) removePart(id);
-                }}
-              />
-            )}
+            <Btn title="Salvar peça" icon="checkmark" onPress={saveEdit} />
+            <Btn
+              title="Remover peça"
+              icon="trash-outline"
+              variant="danger"
+              small
+              onPress={async () => {
+                const id = editing.id;
+                setEditing(null);
+                const ok = await confirm({
+                  title: "Remover peça",
+                  message: "Quer parar de acompanhar essa peça?",
+                  confirmLabel: "Remover",
+                  tone: "danger",
+                });
+                if (ok) removePart(id);
+              }}
+            />
           </View>
         ) : null}
       </Sheet>

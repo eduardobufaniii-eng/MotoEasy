@@ -238,27 +238,6 @@ export const statusLabel = (s: PartStatus, remaining: number) => {
   return `Faltam ${Math.max(0, remaining)} km`;
 };
 
-/**
- * O óleo do motor é controlado pelos campos da própria moto (oilLastKm/oilInterval).
- * Esta peça virtual permite que ele apareça nos mesmos avisos e links de compra das outras peças.
- */
-export function vehicleOilPart(vehicle: Vehicle): Part {
-  const def = PART_CATALOG.find((d) => d.key === "oleo");
-  return {
-    id: `oil-${vehicle.id}`,
-    vehicleId: vehicle.id,
-    key: "oleo",
-    name: def?.name ?? "Óleo do motor",
-    category: def?.category ?? "Motor",
-    intervalKm: vehicle.oilInterval > 0 ? vehicle.oilInterval : def?.intervalKm ?? 1000,
-    lastKm: Math.max(0, vehicle.oilLastKm || 0),
-    brand: null,
-    model: null,
-  };
-}
-
-export const isOilPart = (p: Part) => p.id.startsWith("oil-");
-
 const slug = (s: string) =>
   s
     .normalize("NFD")

@@ -3,7 +3,7 @@ import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AppState, Part, TimeTask, Vehicle, VehicleDoc } from "./types";
-import { partState, vehicleOilPart } from "./parts";
+import { partState } from "./parts";
 import { addDays, dueInfo, formatDate, timeProgress } from "./dates";
 
 const SENT_KEY = "corre.reminders.sent.v1";
@@ -210,9 +210,7 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
 
   const partAlerts = state.vehicles.flatMap((v) => {
     const parts = state.parts.filter((p) => p.vehicleId === v.id);
-    // o óleo vive nos campos da moto; entra como peça virtual se ainda não foi cadastrado
-    const withOil = parts.some((p) => p.key === "oleo") ? parts : [...parts, vehicleOilPart(v)];
-    return withOil
+    return parts
       .map((p) => {
         const a = partAlert(p, v.km);
         if (!a) return null;
