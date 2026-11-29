@@ -10,9 +10,9 @@ App ID/Secret no supabase.
 ## o que o app usa
 
 - redirect do app: `nocorre://auth-callback`
-- redirect do site: `http://localhost:8097` (preview) e `https://no-corre.app/**`
+- redirect do site: `http://localhost:8097` (preview) e `https://eduardobufaniii-eng.github.io/MotoEasy/**`
 - callback do supabase: `https://svyuxvipbblkeiqdmhgg.supabase.co/auth/v1/callback`
-- site url: `https://no-corre.app`
+- site url: `https://eduardobufaniii-eng.github.io/MotoEasy/site/`
 - fluxo: PKCE; no app o código é trocado em `auth.tsx` (inclusive por deep link, se o Android
   fechar o app durante o login); no navegador quem troca é o próprio supabase
 
@@ -20,13 +20,14 @@ App ID/Secret no supabase.
 
 **Authentication → URL Configuration**
 
-- **Site URL**: `https://no-corre.app`
+- **Site URL**: `https://eduardobufaniii-eng.github.io/MotoEasy/site/`
 - **Redirect URLs**:
   - `nocorre://auth-callback`
   - `nocorre://**`
   - `http://localhost:8097`
   - `http://localhost:8097/**`
-  - `https://no-corre.app/**`
+  - `https://eduardobufaniii-eng.github.io/MotoEasy/**`
+  - `https://no-corre.app/**` (reservado, caso o domínio seja registrado)
 
 ## 2. google (já feito)
 
