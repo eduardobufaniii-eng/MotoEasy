@@ -127,7 +127,7 @@ export function ReserveCard() {
             <Ionicons name="shield-checkmark-outline" size={18} color={c.blue} />
           </View>
           <View>
-            <Label>Reserva de emergência</Label>
+            <Label>Reserva</Label>
             <T size={22} weight="displayBold" style={{ marginTop: 2 }}>
               {money(total)}
             </T>

@@ -74,16 +74,42 @@ entregador, motoboy, iFood, Uber, 99Food, ganhos, gastos, moto, manutenção, qu
 
 ## Checklist de publicação
 
-- [ ] Ícone 512 × 512 px.
-- [ ] Gráfico de destaque 1024 × 500 px.
-- [ ] Capturas de tela: painel, turno, grana, relatório, moto e documentos.
+- [x] Ícone 512 × 512 px — `store/icon-512.png`.
+- [x] Gráfico de destaque 1024 × 500 px — `store/feature-graphic.png`.
+- [x] Capturas de tela (1080 × 1920): painel, turnos, grana, moto, documentos e combustível — `store/screenshots/`.
 - [ ] Vídeo curto mostrando o "Fala aí, chefe" (opcional).
-- [ ] Política de privacidade publicada em URL.
+- [x] Política de privacidade publicada em URL.
 - [ ] Formulário de segurança dos dados preenchido.
 - [ ] Classificação de conteúdo.
-- [ ] Conta de teste para revisão (se o login for obrigatório).
+- [x] Conta de teste para revisão (login obrigatório).
 - [ ] Build assinado com a chave de produção.
-- [ ] Versão e versionCode atualizados.
+- [x] Versão e versionCode atualizados.
+
+## Arquivos prontos
+
+| Arquivo | Uso | Tamanho |
+| --- | --- | --- |
+| `store/icon-512.png` | Ícone do app | 512 × 512 |
+| `store/feature-graphic.png` | Gráfico de destaque | 1024 × 500 |
+| `store/screenshots/01-painel.png` | Captura — painel do dia | 1080 × 1920 |
+| `store/screenshots/02-turnos.png` | Captura — turnos e histórico | 1080 × 1920 |
+| `store/screenshots/03-grana.png` | Captura — grana e reserva | 1080 × 1920 |
+| `store/screenshots/04-moto.png` | Captura — moto e financiamento | 1080 × 1920 |
+| `store/screenshots/05-documentos.png` | Captura — documentos e leitura por PDF | 1080 × 1920 |
+| `store/screenshots/06-combustivel.png` | Captura — combustível e custo por km | 1080 × 1920 |
+
+## Links públicos
+
+- Política de privacidade: https://eduardobufaniii-eng.github.io/MotoEasy/site/politica-de-privacidade.html
+- Página do app: https://eduardobufaniii-eng.github.io/MotoEasy/site/
+
+## Conta de teste para a revisão
+
+- E-mail: `loja.demo@nocorre.local`
+- Senha: `LojaDemo2026!`
+- A conta já vem com moto, turnos, ganhos, gastos, documentos e abastecimentos de exemplo.
+
+Apague a conta depois da aprovação, se preferir.
 
 ## Observação
 

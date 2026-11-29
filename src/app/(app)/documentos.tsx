@@ -408,33 +408,33 @@ export default function Documentos() {
           const summary = docFieldSummary(doc.fields);
           return (
             <Card key={doc.id} style={{ marginTop: 10 }}>
-              <Row>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 11, flex: 1 }}>
-                  <View
-                    style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: 12,
-                      backgroundColor: tint + "18",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Ionicons name={k.icon} size={18} color={tint} />
-                  </View>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
-                    <T size={13} weight="semi" numberOfLines={1}>
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 11 }}>
+                <View
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 12,
+                    backgroundColor: tint + "18",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Ionicons name={k.icon} size={18} color={tint} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Row style={{ gap: 8, alignItems: "flex-start" }}>
+                    <T size={13} weight="semi" numberOfLines={2} style={{ flex: 1 }}>
                       {doc.name}
                     </T>
-                    <T size={10} color={c.muted2} numberOfLines={1}>
-                      {k.label}
-                      {doc.dueDate ? ` · vence ${formatDate(doc.dueDate)}` : " · sem vencimento"}
-                      {doc.amount ? ` · ${money(doc.amount)}` : ""}
-                    </T>
-                  </View>
+                    <Badge text={info?.label ?? "Sem data"} color={tint} />
+                  </Row>
+                  <T size={10} color={c.muted2} numberOfLines={1} style={{ marginTop: 3 }}>
+                    {k.label}
+                    {doc.dueDate ? ` · vence ${formatDate(doc.dueDate)}` : " · sem vencimento"}
+                    {doc.amount ? ` · ${money(doc.amount)}` : ""}
+                  </T>
                 </View>
-                <Badge text={info?.label ?? "Sem data"} color={tint} />
-              </Row>
+              </View>
 
               {summary ? (
                 <View style={{ marginTop: 9, gap: 3 }}>

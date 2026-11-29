@@ -210,8 +210,13 @@ export default function Config() {
     try {
       let text = "";
       if (Platform.OS === "web") {
-        if (asset.base64) {
-          const bytes = Uint8Array.from(atob(asset.base64), (ch) => ch.charCodeAt(0));
+        // no navegador o seletor devolve o File e um base64 que já vem como data URL
+        const file = (asset as { file?: File }).file;
+        if (file) {
+          text = await file.text();
+        } else if (asset.base64) {
+          const b64 = asset.base64.slice(asset.base64.indexOf(",") + 1);
+          const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
           text = new TextDecoder().decode(bytes);
         } else {
           text = await (await fetch(asset.uri)).text();

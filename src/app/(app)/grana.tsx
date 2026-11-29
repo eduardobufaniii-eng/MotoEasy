@@ -20,7 +20,7 @@ import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { useConfirm } from "@/components/Confirm";
 import { monthStats } from "@/lib/stats";
-import { keyOf, money } from "@/lib/format";
+import { keyOf, money, num } from "@/lib/format";
 import type { Tx, TxType } from "@/lib/types";
 
 type Filter = "all" | "in" | "out";
@@ -135,7 +135,7 @@ export default function Grana() {
             </T>
             {personal ? null : (
               <T size={10} color={c.muted2}>
-                {month.km} km
+                {num(month.km)} km
               </T>
             )}
           </View>

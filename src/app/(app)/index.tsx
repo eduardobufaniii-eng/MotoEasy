@@ -14,7 +14,7 @@ import { Money, SafeToggle, useMoneyText } from "@/components/SafeMode";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { dayStats, monthStats } from "@/lib/stats";
-import { clamp, keyOf, num } from "@/lib/format";
+import { clamp, hoursText, keyOf, num } from "@/lib/format";
 import { reserveTotal } from "@/lib/reserve";
 import { installmentInfo } from "@/lib/reminders";
 import { goalPlan } from "@/lib/goals";
@@ -523,7 +523,7 @@ export default function Painel() {
       ) : (
         <>
           <Row style={{ gap: 9, marginTop: 12 }}>
-            <Stat k="Horas" v={`${day.hours.toFixed(1)}h`} />
+            <Stat k="Horas" v={hoursText(day.hours)} />
             <Stat k="Km" v={num(day.km)} />
           </Row>
           <Row style={{ gap: 9, marginTop: 9 }}>

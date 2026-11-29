@@ -23,7 +23,7 @@ import { ShiftCard } from "@/components/ShiftCard";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { dayStats, shiftHours, shiftIncome, shiftKm } from "@/lib/stats";
-import { clamp, hm, money, num, parseAmount, signedMoney } from "@/lib/format";
+import { clamp, hm, hoursText, money, num, parseAmount, signedMoney } from "@/lib/format";
 import { WATCH_APPS, platformColor } from "@/lib/types";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
@@ -145,7 +145,7 @@ export default function Turnos() {
       <ShiftCard />
 
       <Row style={{ gap: 9, marginTop: 12 }}>
-        <Stat k="Horas hoje" v={`${day.hours.toFixed(1)}h`} />
+        <Stat k="Horas hoje" v={hoursText(day.hours)} />
         <Stat k="Km hoje" v={num(day.km)} />
       </Row>
       <Row style={{ gap: 9, marginTop: 9 }}>
@@ -250,7 +250,7 @@ export default function Turnos() {
                   · {hm(sh.start)} → {hm(sh.end)}
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                  {shiftHours(sh).toFixed(1)}h · {num(shiftKm(sh))} km ·{" "}
+                  {hoursText(shiftHours(sh))} · {num(shiftKm(sh))} km ·{" "}
                   {money(shiftIncome(state, sh))}
                 </T>
               </View>
@@ -492,7 +492,7 @@ export default function Turnos() {
           </View>
 
           <Row style={{ gap: 9, alignItems: "stretch" }}>
-            <Stat k="Horas" v={`${day.hours.toFixed(1)}h`} />
+            <Stat k="Horas" v={hoursText(day.hours)} />
             <Stat k="Km" v={num(day.km)} />
             <Stat k="Sobra/hora" v={day.hours >= 0.25 ? signedMoney(day.net / day.hours) : "—"} tone={day.net < 0 ? "red" : undefined} />
           </Row>

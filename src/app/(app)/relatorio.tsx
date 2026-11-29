@@ -20,7 +20,7 @@ import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { buildReport, reportText, type ReportKind } from "@/lib/report";
 import { costBreakdown } from "@/lib/cost";
-import { num } from "@/lib/format";
+import { hoursText, num } from "@/lib/format";
 import { useToast } from "@/components/Toast";
 
 export default function Relatorio() {
@@ -122,7 +122,7 @@ export default function Relatorio() {
         <Stat k="Gastos" v={m(cur.exp)} tone="red" />
       </Row>
       <Row style={{ gap: 9, marginTop: 9 }}>
-        <Stat k="Horas" v={cur.hours >= 0.1 ? `${cur.hours.toFixed(1)}h` : "—"} />
+        <Stat k="Horas" v={cur.hours >= 0.1 ? hoursText(cur.hours) : "—"} />
         <Stat k="Km" v={cur.km > 0 ? num(cur.km) : "—"} />
       </Row>
       <Row style={{ gap: 9, marginTop: 9 }}>

@@ -1,4 +1,4 @@
-import { keyOf, money, num, round2 } from "./format";
+import { hoursText, keyOf, money, num, round2 } from "./format";
 import { shiftHours, shiftKm } from "./stats";
 import type { AppState } from "./types";
 
@@ -163,7 +163,7 @@ export function reportText(r: Report) {
     `Ganhos: ${money(c.gross)}`,
     `Gastos: ${money(c.exp)}`,
     `Sobrou: ${money(c.net)}`,
-    c.hours > 0 ? `Horas rodadas: ${c.hours.toFixed(1)}h` : null,
+    c.hours > 0 ? `Horas rodadas: ${hoursText(c.hours)}` : null,
     c.km > 0 ? `Km rodados: ${num(c.km)}` : null,
     c.deliveries > 0 ? `Corridas: ${c.deliveries}` : null,
     c.perHour ? `Sobra por hora: ${money(c.perHour)}` : null,

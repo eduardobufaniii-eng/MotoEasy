@@ -16,6 +16,9 @@ export const moneyShort = (n: number) =>
 
 export const num = (n: number) => n.toLocaleString("pt-BR");
 
+/** horas com uma casa decimal no padrão brasileiro: 9,7h */
+export const hoursText = (h: number) => h.toFixed(1).replace(".", ",") + "h";
+
 export const keyOf = (d: Date | string) => {
   const x = new Date(d);
   return (

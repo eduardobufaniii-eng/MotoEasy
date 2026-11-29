@@ -1,4 +1,4 @@
-import { keyOf, money } from "./format";
+import { hoursText, keyOf, money } from "./format";
 import { dayStats } from "./stats";
 import { installmentInfo } from "./reminders";
 import { partState } from "./parts";
@@ -257,7 +257,7 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     const now = dayStats(next);
     return {
       text: shift
-        ? `Turno fechado. Hoje: ${brl(now.net)} de sobra em ${now.hours.toFixed(1)}h.`
+        ? `Turno fechado. Hoje: ${brl(now.net)} de sobra em ${hoursText(now.hours)}.`
         : "Turno encerrado. Foi rápido demais para registrar — não conta como turno.",
       tone: "ok",
     };
@@ -554,7 +554,7 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     return {
       text:
         today.km > 0
-          ? `Hoje você rodou ${today.km} km em ${today.hours.toFixed(1)}h.`
+          ? `Hoje você rodou ${today.km} km em ${hoursText(today.hours)}.`
           : `Seu odômetro está em ${vehicle.km.toLocaleString("pt-BR")} km. Hoje ainda não tem turno fechado.`,
       tone: "info",
     };
