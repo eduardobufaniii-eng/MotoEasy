@@ -520,7 +520,7 @@ export default function Painel() {
       ) : null}
 
       <View style={{ marginTop: 12 }}>
-        <PartsCard limit={2} onlyUrgent showLinks={false} onSeeAll={() => router.push("/moto")} />
+        <PartsCard limit={2} onlyUrgent showLinks onSeeAll={() => router.push("/moto")} />
       </View>
 
       <Card style={{ marginTop: 12 }}>

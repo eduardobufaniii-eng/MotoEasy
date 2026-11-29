@@ -3,7 +3,7 @@ import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AppState, Part, Vehicle } from "./types";
-import { partState } from "./parts";
+import { partState, vehicleOilPart } from "./parts";
 
 const SENT_KEY = "corre.reminders.sent.v1";
 const IDS_KEY = "corre.reminders.ids.v1";
@@ -132,7 +132,12 @@ function partAlert(p: Part, km: number) {
       key: p.id,
       status: "late",
       title: `Peça atrasada: ${p.name}`,
-      body: `${name} passou ${Math.abs(st.remaining).toLocaleString("pt-BR")} km da troca. Toque para ver opções de compra.`,
+      body:
+        st.remaining < 0
+          ? `${name} passou ${Math.abs(st.remaining).toLocaleString(
+              "pt-BR"
+            )} km da troca. Toque para ver opções de compra.`
+          : `${name} chegou no km da troca. Toque para ver opções de compra.`,
     };
   }
   return {
@@ -148,7 +153,9 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
 
   const alerts = state.vehicles.flatMap((v) => {
     const parts = state.parts.filter((p) => p.vehicleId === v.id);
-    return parts
+    // o óleo vive nos campos da moto; entra como peça virtual se ainda não foi cadastrado
+    const withOil = parts.some((p) => p.key === "oleo") ? parts : [...parts, vehicleOilPart(v)];
+    return withOil
       .map((p) => {
         const a = partAlert(p, v.km);
         if (!a) return null;

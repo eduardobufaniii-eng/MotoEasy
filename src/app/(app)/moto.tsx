@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -23,7 +23,15 @@ import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { oilProgress } from "@/lib/stats";
 import { money, num, parseAmount } from "@/lib/format";
-import { MOTO_MODELS, PART_CATALOG, motoModelInfo, type PartDef } from "@/lib/parts";
+import {
+  MOTO_MODELS,
+  PART_CATALOG,
+  mercadoLivreUrl,
+  motoModelInfo,
+  shopeeUrl,
+  vehicleOilPart,
+  type PartDef,
+} from "@/lib/parts";
 import { installmentInfo } from "@/lib/reminders";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
@@ -181,6 +189,9 @@ export default function Moto() {
   const { show } = useToast();
   const { confirm } = useConfirm();
   const router = useRouter();
+
+  const openBuy = (url: string) =>
+    Linking.openURL(url).catch(() => show("Não consegui abrir o link.", "alert-circle"));
 
   const [editOpen, setEditOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
@@ -512,6 +523,26 @@ export default function Moto() {
             pct={oil.pct}
             color={oil.pct >= 1 ? c.red : oil.pct >= 0.8 ? c.amber : c.accent}
           />
+          {oil.pct >= 0.8 ? (
+            <Row style={{ marginTop: 10, gap: 8 }}>
+              <Btn
+                title="Mercado Livre"
+                icon="cart-outline"
+                small
+                variant="soft"
+                onPress={() => openBuy(mercadoLivreUrl(vehicleOilPart(vehicle), vehicle))}
+                style={{ flex: 1 }}
+              />
+              <Btn
+                title="Shopee"
+                icon="cart-outline"
+                small
+                variant="ghost"
+                onPress={() => openBuy(shopeeUrl(vehicleOilPart(vehicle), vehicle))}
+                style={{ flex: 1 }}
+              />
+            </Row>
+          ) : null}
         </View>
         <Row style={{ marginTop: 14, gap: 8 }}>
           <Btn title="Editar moto" icon="create-outline" variant="ghost" small onPress={openEdit} style={{ flex: 1 }} />
@@ -682,7 +713,7 @@ export default function Moto() {
       </View>
 
       <View style={{ marginTop: 12 }}>
-        <PartsCard showLinks />
+        <PartsCard showLinks includeOil={false} />
       </View>
 
       <Sheet
