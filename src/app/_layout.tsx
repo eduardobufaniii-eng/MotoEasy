@@ -193,15 +193,18 @@ function FuelNotifier() {
 }
 
 function OnboardingGate() {
-  const { state } = useStore();
+  const { state, booted } = useStore();
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
+    // espera a primeira sincronização: quem já fez o tutorial em outro celular
+    // não pode cair no tutorial de novo
+    if (!booted) return;
     if (!state.settings.onboarded && segments[0] !== "boas-vindas") {
       router.replace("/boas-vindas");
     }
-  }, [state.settings.onboarded, segments, router]);
+  }, [state.settings.onboarded, booted, segments, router]);
 
   return null;
 }

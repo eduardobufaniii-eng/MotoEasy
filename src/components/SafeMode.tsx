@@ -98,31 +98,47 @@ export function Money({
 }
 
 /** Olho pra mostrar/esconder os valores sem sair da tela. */
-export function SafeToggle({ size = 38 }: { size?: number }) {
+export function SafeToggle({ size = 38, always = false }: { size?: number; always?: boolean }) {
   const { c } = useTheme();
-  const { hidden, toggle } = useSafeMode();
-  const enabled = useStore().state.settings.safeMode === true;
-  if (!enabled) return null;
+  const { hidden, toggle, hide } = useSafeMode();
+  const { state, updateSettings } = useStore();
+  const enabled = state.settings.safeMode === true;
+  if (!enabled && !always) return null;
+
+  // com o modo desligado, o primeiro toque já esconde tudo
+  const press = () => {
+    if (!enabled) {
+      updateSettings({ safeMode: true });
+      hide();
+      return;
+    }
+    toggle();
+  };
+
+  const showing = enabled && !hidden;
+
   return (
     <Pressable
-      onPress={toggle}
+      onPress={press}
       hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={showing ? "Esconder valores" : "Mostrar valores"}
       style={({ pressed }) => ({
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: c.panel,
+        backgroundColor: showing ? c.panel : c.accent + "18",
         borderWidth: 1,
-        borderColor: c.line,
+        borderColor: showing ? c.line : c.accent + "66",
         alignItems: "center",
         justifyContent: "center",
         opacity: pressed ? 0.7 : 1,
       })}
     >
       <Ionicons
-        name={hidden ? "eye-off-outline" : "eye-outline"}
+        name={showing ? "eye-outline" : "eye-off-outline"}
         size={Math.round(size * 0.46)}
-        color={c.muted}
+        color={showing ? c.muted : c.accent}
       />
     </Pressable>
   );

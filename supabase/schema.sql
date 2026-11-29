@@ -100,6 +100,18 @@ create table if not exists public.settings (
   updated_at timestamptz not null default now()
 );
 
+-- ---------- dados que antes ficavam só no aparelho ----------
+-- contas fixas, abastecimentos, viagens, documentos, manutenção e serviços
+create table if not exists public.user_data (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  key text not null,
+  value text,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, key)
+);
+
+create index if not exists idx_user_data_user_updated on public.user_data (user_id, updated_at);
+
 -- ---------- assinatura ----------
 create table if not exists public.subscriptions (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -180,6 +192,7 @@ alter table public.transactions enable row level security;
 alter table public.parts enable row level security;
 alter table public.settings enable row level security;
 alter table public.subscriptions enable row level security;
+alter table public.user_data enable row level security;
 
 -- profiles: cada um vê e edita só o seu
 drop policy if exists "profiles_select_own" on public.profiles;
@@ -258,6 +271,27 @@ begin
 end;
 $$;
 
+-- user_data: chave/valor por usuário
+do $$
+declare
+  op text;
+begin
+  foreach op in array array['select', 'insert', 'update', 'delete']
+  loop
+    execute format('drop policy if exists "user_data_%1$s_own" on public.user_data', op);
+  end loop;
+
+  create policy "user_data_select_own" on public.user_data
+    for select using (auth.uid() = user_id);
+  create policy "user_data_insert_own" on public.user_data
+    for insert with check (auth.uid() = user_id);
+  create policy "user_data_update_own" on public.user_data
+    for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  create policy "user_data_delete_own" on public.user_data
+    for delete using (auth.uid() = user_id);
+end;
+$$;
+
 -- ---------- permissões ----------
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on
@@ -267,7 +301,8 @@ grant select, insert, update, delete on
   public.transactions,
   public.parts,
   public.settings,
-  public.subscriptions
+  public.subscriptions,
+  public.user_data
 to authenticated;
 
 grant select on public.profiles to anon;

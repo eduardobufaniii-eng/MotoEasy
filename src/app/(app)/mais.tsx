@@ -75,11 +75,8 @@ export default function Mais() {
     clearTx,
     clearShifts,
     clearParts,
-    syncState,
-    lastSync,
-    syncNow,
   } = useStore();
-  const { session, signOut, configured } = useAuth();
+  const { session, configured } = useAuth();
   const { c } = useTheme();
   const { show } = useToast();
   const { confirm, notify } = useConfirm();
@@ -184,22 +181,11 @@ export default function Mais() {
   const inCount = state.tx.filter((t) => t.type === "in").length;
   const partsCount = state.parts.filter((p) => p.vehicleId === state.activeVehicle).length;
 
-  const confirmSignOut = async () => {
-    const ok = await confirm({
-      title: "Sair da conta?",
-      message: "Seus dados continuam salvos.",
-      confirmLabel: "Sair",
-      tone: "danger",
-      icon: "log-out-outline",
-    });
-    if (ok) void signOut();
-  };
-
   const menu = [
     {
       icon: "settings-outline" as const,
       title: "Configurações",
-      desc: "Modo entregador ou pessoal, tema, letras grandes, voz e conta",
+      desc: "Conta e nuvem, aparência, voz, permissões e backup",
       route: "/config",
     },
     {
@@ -436,53 +422,6 @@ export default function Mais() {
         </Row>
       </Card>
 
-      <Card style={{ marginTop: 12 }}>
-        <Row>
-          <Label>Nuvem</Label>
-          <Badge
-            text={
-              syncState === "off"
-                ? "Só neste celular"
-                : syncState === "syncing"
-                ? "Sincronizando"
-                : syncState === "error"
-                ? "Sem conexão"
-                : "Em dia"
-            }
-            color={
-              syncState === "error"
-                ? c.red
-                : syncState === "syncing"
-                ? c.amber
-                : syncState === "off"
-                ? c.muted
-                : c.accent
-            }
-          />
-        </Row>
-        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
-          {syncState === "off"
-            ? "Entre com uma conta para levar seus dados para outro celular."
-            : lastSync
-            ? `Última sincronização às ${new Date(lastSync).toLocaleTimeString("pt-BR", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}.`
-            : "Seus dados sobem sozinhos assim que você lança algo."}
-        </T>
-        {syncState !== "off" ? (
-          <Btn
-            title={syncState === "syncing" ? "Sincronizando..." : "Sincronizar agora"}
-            icon="cloud-upload-outline"
-            small
-            variant="ghost"
-            loading={syncState === "syncing"}
-            onPress={() => void syncNow()}
-            style={{ marginTop: 10 }}
-          />
-        ) : null}
-      </Card>
-
       <View style={{ marginTop: 18 }}>
         <T size={16} weight="displayBold" style={{ marginBottom: 10 }}>
           Planos
@@ -632,14 +571,20 @@ export default function Mais() {
               total
             </T>
           </View>
-          <Btn title="Sair" icon="log-out-outline" small variant="ghost" onPress={() => void confirmSignOut()} />
+          <Btn
+            title="Configurações"
+            icon="settings-outline"
+            small
+            variant="ghost"
+            onPress={() => router.push("/config")}
+          />
         </Row>
       </Card>
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 8 }}>
         <AppIcon size={44} radius={14} />
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.6.0
+          No Corre! v0.7.0
         </T>
         <T size={9.5} color={c.muted2}>
           Feito para quem roda — e para quem só cuida da moto

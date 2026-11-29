@@ -57,11 +57,11 @@ export default function Entrar() {
                 <Badge text="Modo local" color={c.amber} />
               </Row>
               <T size={11.5} color={c.muted} style={{ marginTop: 6, lineHeight: 17 }}>
-                A nuvem ainda não está configurada. Você pode usar agora com os dados guardados só
-                neste celular.
+                Esta instalação está sem a nuvem configurada. Você pode usar só neste celular para
+                testar — os dados não vão para lugar nenhum.
               </T>
               <Btn
-                title="Usar sem conta"
+                title="Usar só neste celular"
                 icon="phone-portrait-outline"
                 variant="soft"
                 onPress={() => void enterLocal()}

@@ -89,6 +89,8 @@ export type SyncResult = {
   pulled?: number;
   at?: string;
   error?: string;
+  /** alguma parte falhou (ex.: script novo do Supabase ainda não rodou) */
+  warning?: string;
 };
 
 function payloadFor(table: SyncTable, r: Row, userId: string) {
@@ -172,9 +174,22 @@ export async function syncNow(db: SQLiteDatabase, userId: string): Promise<SyncR
 
   let pushed = 0;
   let pulled = 0;
+  let failures = 0;
+  let lastError = "";
 
-  try {
-    for (const table of TABLES) {
+  // uma parte com problema (ex.: tabela nova ainda não criada) não pode
+  // impedir o resto de sincronizar
+  const attempt = async (fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      failures++;
+      lastError = message(e);
+    }
+  };
+
+  for (const table of TABLES) {
+    await attempt(async () => {
       const dirty = await repo.dirtyRows(db, table);
       if (dirty.length > 0) {
         const payload = dirty.map((r) => payloadFor(table, r, userId));
@@ -187,14 +202,55 @@ export async function syncNow(db: SQLiteDatabase, userId: string): Promise<SyncR
       }
 
       pulled += await pullTable(client, db, table, userId);
+      if (table === "vehicles") await repo.pruneStarterVehicle(db);
+    });
+  }
+
+  // contas fixas, abastecimentos, viagens, documentos, serviços e ajustes
+  await attempt(async () => {
+    const dirty = await repo.dirtyMeta(db);
+    if (dirty.length > 0) {
+      const payload = dirty.map((r) => ({
+        user_id: userId,
+        key: r.key,
+        value: r.value ?? "",
+        updated_at: normIso(r.updated_at ?? new Date().toISOString()),
+      }));
+      const { error } = await client
+        .from("user_data")
+        .upsert(payload, { onConflict: "user_id,key" });
+      if (error) throw error;
+      await repo.markMetaSynced(db, dirty.map((r) => r.key));
+      pushed += dirty.length;
     }
 
-    const at = new Date().toISOString();
-    await repo.setMeta(db, "sync.lastAt", at);
-    return { ok: true, pushed, pulled, at };
-  } catch (e) {
-    return { ok: false, error: message(e) };
+    const { data, error } = await client
+      .from("user_data")
+      .select("key,value,updated_at")
+      .eq("user_id", userId);
+    if (error) throw error;
+    const rows = (data ?? []) as repo.MetaRow[];
+    if (rows.length > 0) {
+      await repo.applyRemoteMeta(db, rows);
+      pulled += rows.length;
+    }
+  });
+
+  // só é erro de verdade quando nada funcionou (ex.: sem internet).
+  // uma tabela nova que ainda não existe vira aviso, não derruba o resto.
+  if (failures >= TABLES.length + 1) {
+    return { ok: false, error: lastError || "Não consegui sincronizar." };
   }
+
+  const at = new Date().toISOString();
+  await repo.setMeta(db, "sync.lastAt", at);
+  return {
+    ok: true,
+    pushed,
+    pulled,
+    at,
+    warning: failures > 0 ? lastError : undefined,
+  };
 }
 
 /** apaga tudo na nuvem (usado no "apagar tudo"). */
@@ -204,4 +260,6 @@ export async function clearRemote(userId: string) {
     const { error } = await supabase.from(REMOTE[table]).delete().eq("user_id", userId);
     if (error) console.warn("clearRemote", table, error.message);
   }
+  const { error } = await supabase.from("user_data").delete().eq("user_id", userId);
+  if (error) console.warn("clearRemote", "user_data", error.message);
 }

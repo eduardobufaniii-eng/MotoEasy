@@ -37,6 +37,7 @@ export default function Turnos() {
   const { show } = useToast();
   const { confirm } = useConfirm();
   const [summary, setSummary] = useState(false);
+  const [automation, setAutomation] = useState(false);
 
   const [editId, setEditId] = useState<string | null>(null);
   const [editDate, setEditDate] = useState("");
@@ -51,6 +52,7 @@ export default function Turnos() {
   const pct = goal > 0 ? day.net / goal : 0;
   const history = state.shifts.slice(0, 12);
   const { app: lastApp, access, supported } = useForegroundApp(s.autoApp);
+  const automationOn = [s.autoApp, s.autoClose, s.autoShift].filter(Boolean).length;
 
   const openEdit = (id: string) => {
     const sh = state.shifts.find((x) => x.id === id);
@@ -151,109 +153,57 @@ export default function Turnos() {
         <Stat k="Sobra/hora" v={day.hours >= 0.25 ? signedMoney(day.net / day.hours) : "—"} tone={day.net < 0 ? "red" : undefined} />
       </Row>
 
-      <Card style={{ marginTop: 12 }}>
+      <Pressable
+        onPress={() => setAutomation(true)}
+        style={({ pressed }) => ({
+          marginTop: 12,
+          backgroundColor: c.panel,
+          borderWidth: 1,
+          borderColor: c.line,
+          borderRadius: 18,
+          padding: 13,
+          opacity: pressed ? 0.8 : 1,
+        })}
+      >
         <Row>
-          <Label>Automação</Label>
-          <Badge text="Beta" color={c.violet} />
-        </Row>
-
-        <Toggle
-          label="Iniciar ao abrir app de entrega"
-          desc="Quando você volta ao No Corre depois de usar um app vigiado, o turno começa sozinho"
-          value={s.autoApp}
-          onChange={(v) => updateSettings({ autoApp: v })}
-        />
-        {s.autoApp ? (
-          <>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 6 }}>
-              {WATCH_APPS.map((app) => (
-                <Chip
-                  key={app}
-                  small
-                  label={app}
-                  active={s.watchApps.includes(app)}
-                  onPress={() => toggleWatch(app)}
-                />
-              ))}
-            </View>
-            {!supported ? (
-              <T size={10.5} color={c.muted2} style={{ marginBottom: 6, lineHeight: 15 }}>
-                A detecção de apps está disponível só no Android.
-              </T>
-            ) : access ? (
-              <Row style={{ justifyContent: "flex-start", gap: 8, marginBottom: 6 }}>
-                <Ionicons name="checkmark-circle" size={15} color={c.accent} />
-                <T size={10.5} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
-                  {lastApp
-                    ? `Acesso ao uso liberado. Último app: ${lastApp.platform}, ${agoText(lastApp.minutesAgo)}.`
-                    : "Acesso ao uso liberado. Nenhum app de entrega detectado ainda."}
-                </T>
-              </Row>
-            ) : (
-              <View style={{ marginBottom: 6 }}>
-                <Row style={{ justifyContent: "flex-start", gap: 8 }}>
-                  <Ionicons name="alert-circle" size={15} color={c.amber} />
-                  <T size={10.5} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
-                    Falta liberar o Acesso ao uso para o app saber qual entrega está aberta.
-                  </T>
-                </Row>
-                <Btn
-                  title="Liberar acesso"
-                  icon="open-outline"
-                  small
-                  variant="soft"
-                  onPress={() => askUsageAccess()}
-                  style={{ marginTop: 8, alignSelf: "flex-start" }}
-                />
-              </View>
-            )}
-          </>
-        ) : null}
-
-        <Divider style={{ marginVertical: 4 }} />
-
-        <Toggle
-          label="Fechar o turno sozinho"
-          desc="No horário que você escolher, com resumo do dia"
-          value={s.autoClose}
-          onChange={(v) => updateSettings({ autoClose: v })}
-        />
-        {s.autoClose ? (
-          <View style={{ maxWidth: 150, marginBottom: 6 }}>
-            <TimeField
-              label="Horário de fechamento"
-              value={s.closeHour}
-              onChange={(v) => updateSettings({ closeHour: v })}
-            />
+          <View
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              backgroundColor: c.violet + "18",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="flash-outline" size={18} color={c.violet} />
           </View>
-        ) : null}
-
-        <Divider style={{ marginVertical: 4 }} />
-
-        <Toggle
-          label="Começar no primeiro ganho"
-          desc="Lançou um ganho, o turno abre sozinho"
-          value={s.autoShift}
-          onChange={(v) => updateSettings({ autoShift: v })}
-        />
-
-        <View
-          style={{
-            flexDirection: "row",
-            gap: 8,
-            backgroundColor: c.panel2,
-            borderRadius: 12,
-            padding: 10,
-            marginTop: 8,
-          }}
-        >
-          <Ionicons name="information-circle-outline" size={14} color={c.muted} />
-          <T size={10} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
-            A detecção de app na frente é real no Android, com a permissão “Acesso ao uso”. No
-            navegador ou no preview ela não roda — o resto da automação funciona igual.
-          </T>
-        </View>
-      </Card>
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Row style={{ gap: 7, justifyContent: "flex-start" }}>
+              <T size={13} weight="semi">
+                Automação
+              </T>
+              <Badge text="Beta" color={c.violet} />
+              {s.autoApp && supported && !access ? (
+                <Badge text="Permissão pendente" color={c.amber} />
+              ) : null}
+            </Row>
+            <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
+              {automationOn === 0
+                ? "Tudo desligado. Toque para ativar."
+                : `${automationOn} de 3 ligadas`}
+              {s.autoApp
+                ? supported
+                  ? access
+                    ? " · acesso liberado"
+                    : " · falta liberar o acesso"
+                  : " · detecção só no Android"
+                : ""}
+            </T>
+          </View>
+          <Ionicons name="chevron-forward" size={14} color={c.muted2} />
+        </Row>
+      </Pressable>
 
       <Card style={{ marginTop: 12 }}>
         <Row>
@@ -271,7 +221,7 @@ export default function Turnos() {
         <Row style={{ marginBottom: 2 }}>
           <Label>Histórico de turnos</Label>
           <T size={10.5} color={c.muted}>
-            {state.shifts.length} turnos
+            {state.shifts.length} {state.shifts.length === 1 ? "turno" : "turnos"}
           </T>
         </Row>
         {history.length === 0 ? (
@@ -310,6 +260,135 @@ export default function Turnos() {
           </Pressable>
         ))}
       </Card>
+
+      <Sheet
+        visible={automation}
+        onClose={() => setAutomation(false)}
+        title="Automação do turno"
+        subtitle="Deixe o turno começar e fechar sozinho"
+      >
+        <View style={{ gap: 4 }}>
+          {!supported ? (
+            <View
+              style={{
+                flexDirection: "row",
+                gap: 8,
+                backgroundColor: c.panel2,
+                borderRadius: 12,
+                padding: 10,
+                marginBottom: 8,
+              }}
+            >
+              <Ionicons name="information-circle-outline" size={14} color={c.muted} />
+              <T size={10} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
+                A detecção de apps está disponível só no Android. O resto da automação funciona
+                igual.
+              </T>
+            </View>
+          ) : access ? (
+            <Row style={{ justifyContent: "flex-start", gap: 8, marginBottom: 8 }}>
+              <Ionicons name="checkmark-circle" size={15} color={c.accent} />
+              <T size={10.5} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
+                {lastApp
+                  ? `Acesso ao uso liberado. Último app: ${lastApp.platform}, ${agoText(lastApp.minutesAgo)}.`
+                  : "Acesso ao uso liberado. Nenhum app de entrega detectado ainda."}
+              </T>
+            </Row>
+          ) : (
+            <View
+              style={{
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: c.amber + "55",
+                backgroundColor: c.amber + "10",
+                padding: 11,
+                marginBottom: 8,
+              }}
+            >
+              <Row style={{ justifyContent: "flex-start", gap: 8 }}>
+                <Ionicons name="alert-circle" size={15} color={c.amber} />
+                <T size={10.5} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
+                  Falta liberar o Acesso ao uso para o app saber qual entrega está aberta.
+                </T>
+              </Row>
+              <Btn
+                title="Liberar acesso"
+                icon="open-outline"
+                small
+                variant="soft"
+                onPress={() => askUsageAccess()}
+                style={{ marginTop: 8, alignSelf: "flex-start" }}
+              />
+            </View>
+          )}
+
+          <Toggle
+            label="Iniciar ao abrir app de entrega"
+            desc="Quando você volta ao No Corre depois de usar um app vigiado, o turno começa sozinho"
+            value={s.autoApp}
+            onChange={(v) => updateSettings({ autoApp: v })}
+          />
+          {s.autoApp ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 6 }}>
+              {WATCH_APPS.map((app) => (
+                <Chip
+                  key={app}
+                  small
+                  label={app}
+                  active={s.watchApps.includes(app)}
+                  onPress={() => toggleWatch(app)}
+                />
+              ))}
+            </View>
+          ) : null}
+
+          <Divider style={{ marginVertical: 4 }} />
+
+          <Toggle
+            label="Fechar o turno sozinho"
+            desc="No horário que você escolher, com resumo do dia"
+            value={s.autoClose}
+            onChange={(v) => updateSettings({ autoClose: v })}
+          />
+          {s.autoClose ? (
+            <View style={{ maxWidth: 150, marginBottom: 6 }}>
+              <TimeField
+                label="Horário de fechamento"
+                value={s.closeHour}
+                onChange={(v) => updateSettings({ closeHour: v })}
+              />
+            </View>
+          ) : null}
+
+          <Divider style={{ marginVertical: 4 }} />
+
+          <Toggle
+            label="Começar no primeiro ganho"
+            desc="Lançou um ganho, o turno abre sozinho"
+            value={s.autoShift}
+            onChange={(v) => updateSettings({ autoShift: v })}
+          />
+
+          {supported ? (
+            <View
+              style={{
+                flexDirection: "row",
+                gap: 8,
+                backgroundColor: c.panel2,
+                borderRadius: 12,
+                padding: 10,
+                marginTop: 10,
+              }}
+            >
+              <Ionicons name="information-circle-outline" size={14} color={c.muted} />
+              <T size={10} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
+                A detecção de app na frente é real no Android, com a permissão “Acesso ao uso”. No
+                navegador ou no preview ela não roda — o resto da automação funciona igual.
+              </T>
+            </View>
+          ) : null}
+        </View>
+      </Sheet>
 
       <Sheet
         visible={editId !== null}

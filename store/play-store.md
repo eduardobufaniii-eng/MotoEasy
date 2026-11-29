@@ -32,7 +32,7 @@ O No Corre! é o app de quem vive de entrega e de quem só quer cuidar da moto s
 Fale "Fala aí, chefe" e diga o que quer lançar. O Piloto entende comandos como "Ganhei 25 no iFood", "Gastei 80 de luz" ou "Quanto sobrou hoje?".
 
 **Privacidade em primeiro lugar:**
-Seus dados ficam no seu aparelho e, se você criar conta, são sincronizados com segurança. O app não vende seus dados e não compartilha suas informações com os aplicativos de entrega.
+Com conta, tudo o que você lança fica salvo na nuvem e no aparelho: motos, ganhos e gastos, turnos, contas fixas, abastecimentos, viagens, documentos, serviços e ajustes. Assim você troca de celular sem perder nada. O app não vende seus dados e não compartilha suas informações com os aplicativos de entrega.
 
 Baixe o No Corre! e pare de descobrir no fim do mês que o dinheiro sumiu.
 
@@ -51,6 +51,7 @@ entregador, motoboy, iFood, Uber, 99Food, ganhos, gastos, moto, manutenção, qu
 - Meta diária inteligente com contas fixas e reserva.
 - Alertas de documentos e manutenção em 30, 15 e 7 dias.
 - Backup e restauração dos dados.
+- Sincronização completa na nuvem: contas, abastecimentos, documentos e ajustes.
 - Modo segurança para esconder valores.
 - Simulador "E se...?".
 - Piloto proativo com dicas do dia.

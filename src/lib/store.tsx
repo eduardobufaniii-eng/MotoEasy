@@ -63,6 +63,9 @@ type Ctx = {
   vehicles: Vehicle[];
   syncState: "idle" | "syncing" | "error" | "off";
   lastSync: string | null;
+  syncWarning: string | null;
+  /** false enquanto a primeira sincronização não terminou */
+  booted: boolean;
   syncNow: () => Promise<void>;
   addTx: (input: NewTx) => { autoStarted: boolean; txId: string | null };
   removeTx: (id: string) => void;
@@ -140,6 +143,7 @@ type Ctx = {
   wipe: () => Promise<void>;
   exportBackup: () => string | null;
   importBackup: (text: string) => Promise<{ ok: boolean; error?: string }>;
+  importLocal: () => Promise<{ ok: boolean; error?: string }>;
 };
 
 const StoreCtx = createContext<Ctx | null>(null);
@@ -163,6 +167,8 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     userId === "local" ? "off" : "idle"
   );
   const [lastSync, setLastSync] = useState<string | null>(null);
+  const [syncWarning, setSyncWarning] = useState<string | null>(null);
+  const [booted, setBooted] = useState(userId === "local");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const ref = useRef<AppState | null>(null);
@@ -240,11 +246,14 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     setSyncState("syncing");
     const res = await runSync(db, userId);
     syncingRef.current = false;
+    setBooted(true);
     if (!res.ok) {
       setSyncState("error");
+      setSyncWarning(null);
       return;
     }
     setSyncState("idle");
+    setSyncWarning(res.warning ?? null);
     setLastSync(res.at ?? new Date().toISOString());
     if ((res.pushed ?? 0) + (res.pulled ?? 0) > 0) {
       const fresh = await repo.loadState(db, { demo: false });
@@ -406,6 +415,8 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
       vehicles: state.vehicles,
       syncState,
       lastSync,
+      syncWarning,
+      booted,
       syncNow: doSync,
       addTx: (input) => {
         const s = ref.current;
@@ -1292,8 +1303,34 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
           return { ok: false, error: e instanceof Error ? e.message : String(e) };
         }
       },
+
+      importLocal: async () => {
+        const db = handle();
+        if (!db) return { ok: false, error: "O banco local ainda não abriu." };
+        try {
+          const snapshot = await repo.readLocalSnapshot();
+          if (!snapshot) {
+            return { ok: false, error: "Nenhum dado antigo encontrado neste aparelho." };
+          }
+          // a conta vira a dona dos dados: limpa a nuvem pra não misturar
+          if (userId !== "local") {
+            try {
+              await clearRemote(userId);
+            } catch {
+              // sem internet: sobe na próxima sincronização
+            }
+          }
+          await repo.restoreState(db, snapshot);
+          await clearPendingTrips();
+          const fresh = await repo.loadState(db, { demo: false });
+          commit(fresh);
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : String(e) };
+        }
+      },
     };
-  }, [state, commit, finishShift, syncState, lastSync, doSync, userId, drainTrips]);
+  }, [state, commit, finishShift, syncState, lastSync, syncWarning, booted, doSync, userId, drainTrips]);
 
   // o memo abaixo devolve funções que só leem refs em eventos, nunca no render
   // eslint-disable-next-line react-hooks/refs

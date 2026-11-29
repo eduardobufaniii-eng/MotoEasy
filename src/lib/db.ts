@@ -89,7 +89,9 @@ async function open(file: string) {
     );
     CREATE TABLE IF NOT EXISTS meta (
       key TEXT PRIMARY KEY NOT NULL,
-      value TEXT
+      value TEXT,
+      updated_at TEXT,
+      synced INTEGER NOT NULL DEFAULT 1
     );
     CREATE TABLE IF NOT EXISTS parts (
       id TEXT PRIMARY KEY NOT NULL,
@@ -125,6 +127,17 @@ async function open(file: string) {
   await ensureColumn(db, "parts", "model", "model TEXT");
   await ensureColumn(db, "parts", "synced", "synced INTEGER NOT NULL DEFAULT 0");
   await ensureColumn(db, "parts", "deleted", "deleted INTEGER NOT NULL DEFAULT 0");
+  await ensureColumn(db, "meta", "updated_at", "updated_at TEXT");
+  await ensureColumn(db, "meta", "synced", "synced INTEGER NOT NULL DEFAULT 1");
+
+  // primeira abertura depois desta versão: o que já estava no aparelho
+  // precisa subir para a nuvem uma vez
+  const marks = SYNCED_META_KEYS.map(() => "?").join(",");
+  await db.runAsync(
+    `UPDATE meta SET synced = 0, updated_at = ? WHERE updated_at IS NULL AND key IN (${marks})`,
+    new Date().toISOString(),
+    ...SYNCED_META_KEYS
+  );
   return db;
 }
 
@@ -168,14 +181,30 @@ const starterVehicle = (): Vehicle => ({
   installmentPaid: 0,
   installmentDay: 10,
   installmentLastPaid: null,
-  updatedAt: new Date().toISOString(),
+  // data bem antiga: se a conta já tiver uma moto na nuvem, ela vence na sincronização
+  updatedAt: "1970-01-01T00:00:00.000Z",
 });
 
 export async function ensureVehicle(db: SQLite.SQLiteDatabase) {
   const row = await db.getFirstAsync<{ n: number }>(
     "SELECT COUNT(*) AS n FROM vehicles WHERE deleted = 0"
   );
-  if (!row || row.n === 0) await saveVehicle(db, starterVehicle());
+  if (!row || row.n === 0) {
+    const v = starterVehicle();
+    await saveVehicle(db, v);
+    // moto em branco não precisa subir: quando o dono editar, ela entra na fila
+    await db.runAsync("UPDATE vehicles SET synced = 1 WHERE id = ?", v.id);
+  }
+}
+
+/** Tira a moto em branco criada na abertura quando a nuvem trouxe a moto de verdade. */
+export async function pruneStarterVehicle(db: SQLite.SQLiteDatabase) {
+  const rows = await db.getAllAsync<Row>("SELECT id, updated_at FROM vehicles WHERE deleted = 0");
+  if (rows.length < 2) return;
+  for (const r of rows) {
+    if (String(r.updated_at) !== "1970-01-01T00:00:00.000Z") continue;
+    await db.runAsync("DELETE FROM vehicles WHERE id = ?", r.id);
+  }
 }
 
 export async function seedDemo(db: SQLite.SQLiteDatabase) {
@@ -624,6 +653,8 @@ export async function wipeData(db: SQLite.SQLiteDatabase) {
   `);
   await ensureVehicle(db);
   await saveSettings(db, DEFAULT_SETTINGS);
+  // deixa as listas vazias marcadas como "sujas": assim a nuvem também é limpa
+  await resetSyncedMeta(db);
 }
 
 /**
@@ -657,6 +688,25 @@ export async function restoreState(db: SQLite.SQLiteDatabase, s: AppState) {
   if (s.vehicles.length === 0) await ensureVehicle(db);
 }
 
+/**
+ * Lê o que existe no banco antigo do "modo local" (antes da conta na nuvem).
+ * Devolve null quando não há nada que valha a pena migrar.
+ */
+export async function readLocalSnapshot(): Promise<AppState | null> {
+  const db = await getDb("local");
+  const s = await loadState(db, { demo: false });
+  const records =
+    s.tx.length +
+    s.shifts.length +
+    s.bills.length +
+    s.fuelLogs.length +
+    s.trips.length +
+    s.docs.length +
+    s.services.length +
+    s.timeTasks.length;
+  return records > 0 ? s : null;
+}
+
 export async function getMeta(db: SQLite.SQLiteDatabase, key: string) {
   const row = await db.getFirstAsync<{ value: string }>(
     "SELECT value FROM meta WHERE key = ?",
@@ -666,7 +716,75 @@ export async function getMeta(db: SQLite.SQLiteDatabase, key: string) {
 }
 
 export async function setMeta(db: SQLite.SQLiteDatabase, key: string, value: string) {
+  // chaves que sobem pra nuvem guardam quando mudaram e ficam "sujas" até sincronizar
+  if ((SYNCED_META_KEYS as readonly string[]).includes(key)) {
+    await db.runAsync(
+      `INSERT INTO meta (key, value, updated_at, synced) VALUES (?, ?, ?, 0)
+       ON CONFLICT(key) DO UPDATE SET
+         value = excluded.value, updated_at = excluded.updated_at, synced = 0`,
+      key,
+      value,
+      new Date().toISOString()
+    );
+    return;
+  }
   await db.runAsync("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", key, value);
+}
+
+/** Dados que antes ficavam só no aparelho e agora também vão pra nuvem. */
+export const SYNCED_META_KEYS = [
+  "settings",
+  "bills",
+  "fuel_logs",
+  "trips",
+  "docs",
+  "time_tasks",
+  "services",
+  "active_vehicle",
+] as const;
+
+export type SyncedMetaKey = (typeof SYNCED_META_KEYS)[number];
+
+export type MetaRow = { key: string; value: string | null; updated_at: string | null };
+
+export async function dirtyMeta(db: SQLite.SQLiteDatabase) {
+  const marks = SYNCED_META_KEYS.map(() => "?").join(",");
+  return db.getAllAsync<MetaRow>(
+    `SELECT key, value, updated_at FROM meta WHERE synced = 0 AND key IN (${marks})`,
+    ...SYNCED_META_KEYS
+  );
+}
+
+export async function markMetaSynced(db: SQLite.SQLiteDatabase, keys: string[]) {
+  if (keys.length === 0) return;
+  const marks = keys.map(() => "?").join(",");
+  await db.runAsync(`UPDATE meta SET synced = 1 WHERE key IN (${marks})`, ...keys);
+}
+
+/** Aplica o que veio da nuvem só quando for mais novo que o local. */
+export async function applyRemoteMeta(db: SQLite.SQLiteDatabase, rows: MetaRow[]) {
+  for (const r of rows) {
+    const updatedAt = isoOf(r.updated_at ?? new Date().toISOString());
+    await db.runAsync(
+      `INSERT INTO meta (key, value, updated_at, synced) VALUES (?, ?, ?, 1)
+       ON CONFLICT(key) DO UPDATE SET
+         value = excluded.value, updated_at = excluded.updated_at, synced = 1
+       WHERE COALESCE(meta.updated_at, '') < excluded.updated_at`,
+      r.key,
+      r.value ?? null,
+      updatedAt
+    );
+  }
+}
+
+/** Zera as chaves sincronizadas com valores vazios, sem apagar o registro. */
+export async function resetSyncedMeta(db: SQLite.SQLiteDatabase) {
+  await setMeta(db, "bills", "[]");
+  await setMeta(db, "fuel_logs", "[]");
+  await setMeta(db, "trips", "[]");
+  await setMeta(db, "docs", "[]");
+  await setMeta(db, "time_tasks", "[]");
+  await setMeta(db, "services", "[]");
 }
 
 export type SyncTable = "vehicles" | "tx" | "shifts" | "parts";

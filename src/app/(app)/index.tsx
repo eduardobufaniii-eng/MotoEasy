@@ -78,7 +78,7 @@ function Quick({
 }
 
 export default function Painel() {
-  const { state, vehicle, beginShift, stopShift } = useStore();
+  const { state, vehicle, beginShift, stopShift, syncState, lastSync, syncWarning } = useStore();
   const { c } = useTheme();
   const router = useRouter();
   const [sheet, setSheet] = useState<TxType | null>(null);
@@ -155,7 +155,7 @@ export default function Painel() {
         subtitle={dateLong}
         right={
           <Row style={{ gap: 8 }}>
-            <SafeToggle />
+            <SafeToggle always />
             <Pressable
               onPress={() => setVoice(true)}
               style={({ pressed }) => ({
@@ -561,6 +561,47 @@ export default function Painel() {
           <Btn title="Ajustes" icon="settings-outline" small variant="ghost" onPress={() => router.push("/config")} />
         </Row>
       </Card>
+
+      {syncState !== "off" ? (
+        <Pressable
+          onPress={() => router.push("/config")}
+          style={({ pressed }) => ({
+            marginTop: 10,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 7,
+            paddingHorizontal: 4,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Ionicons
+            name={
+              syncState === "error"
+                ? "cloud-offline-outline"
+                : syncState === "syncing"
+                  ? "cloud-upload-outline"
+                  : "cloud-done-outline"
+            }
+            size={14}
+            color={syncState === "error" || syncWarning ? c.amber : c.accent}
+          />
+          <T size={10.5} color={syncState === "error" || syncWarning ? c.amber : c.muted} style={{ flex: 1 }}>
+            {syncState === "error"
+              ? "Sem conexão com a nuvem. Toque para tentar de novo."
+              : syncState === "syncing"
+                ? "Salvando na nuvem..."
+                : syncWarning
+                  ? "Salvo aqui, mas falta ativar a nuvem completa. Toque para ver."
+                  : lastSync
+                    ? `Salvo na nuvem às ${new Date(lastSync).toLocaleTimeString("pt-BR", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}.`
+                    : "Salvando na nuvem..."}
+          </T>
+          <Ionicons name="chevron-forward" size={12} color={c.muted2} />
+        </Pressable>
+      ) : null}
 
       {openBillsTotal > 0 ? (
         <Pressable
