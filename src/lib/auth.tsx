@@ -110,37 +110,68 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return error ? ptError(error.message) : null;
   }, []);
 
-  const signInWithProvider = useCallback(async (provider: SocialProvider) => {
+  /** troca o código que voltou do provedor pela sessão (PKCE). */
+  const completeOAuth = useCallback(async (url: string): Promise<string | null> => {
     if (!supabase) return "Conta na nuvem não configurada. Use o modo local.";
-    if (Platform.OS === "web") return "O login social funciona só no app instalado.";
-
-    const redirectTo = Linking.createURL("auth-callback");
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: { redirectTo, skipBrowserRedirect: true },
-    });
-    if (error) return ptError(error.message);
-    if (!data?.url) return "Não consegui abrir o login.";
-
-    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-    if (result.type !== "success") return null;
-
+    // o mesmo código pode chegar duas vezes (aba do navegador + deep link)
+    const { data: current } = await supabase.auth.getSession();
+    if (current.session) return null;
     let code: string | null = null;
     let description: string | null = null;
     try {
-      const back = new URL(result.url);
+      const back = new URL(url);
       code = back.searchParams.get("code");
       description = back.searchParams.get("error_description");
     } catch {
       return "Não consegui ler a resposta do login.";
     }
-
     if (description) return ptError(decodeURIComponent(description.replace(/\+/g, " ")));
     if (!code) return "O login não voltou com o código. Tente de novo.";
-
-    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-    return exchangeError ? ptError(exchangeError.message) : null;
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    return error ? ptError(error.message) : null;
   }, []);
+
+  // se o Android fechar o app enquanto a pessoa escolhe a conta, o login volta
+  // por deep link: sem este ouvinte a sessão se perderia
+  useEffect(() => {
+    if (!supabase || Platform.OS === "web") return;
+    const handle = (url: string | null) => {
+      if (url && url.includes("auth-callback")) void completeOAuth(url);
+    };
+    void Linking.getInitialURL().then(handle);
+    const sub = Linking.addEventListener("url", (e) => handle(e.url));
+    return () => sub.remove();
+  }, [completeOAuth]);
+
+  const signInWithProvider = useCallback(
+    async (provider: SocialProvider) => {
+      if (!supabase) return "Conta na nuvem não configurada. Use o modo local.";
+
+      // no navegador a página inteira vai pro provedor e volta com ?code=,
+      // que o supabase troca sozinho (detectSessionInUrl)
+      if (Platform.OS === "web") {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider,
+          options: { redirectTo: Linking.createURL("/") },
+        });
+        return error ? ptError(error.message) : null;
+      }
+
+      const redirectTo = Linking.createURL("auth-callback");
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo, skipBrowserRedirect: true },
+      });
+      if (error) return ptError(error.message);
+      if (!data?.url) return "Não consegui abrir o login.";
+
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      if (result.type === "cancel" || result.type === "dismiss") return "Login cancelado.";
+      if (result.type !== "success") return "Não consegui concluir o login. Tente de novo.";
+      return completeOAuth(result.url);
+    },
+    [completeOAuth]
+  );
 
   const signUp = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: "Conta na nuvem não configurada. Use o modo local." };
