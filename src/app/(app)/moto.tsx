@@ -606,7 +606,10 @@ export default function Moto() {
 
   return (
     <Screen>
-      <PageHeader title="Moto" subtitle={`${vehicle.alias} · ${vehicle.model} · ${fuelLabel}`} />
+      <PageHeader
+        title="Moto"
+        subtitle={[vehicle.alias, vehicle.model, fuelLabel].filter(Boolean).join(" · ")}
+      />
 
       <Row style={{ gap: 8, marginBottom: 12, flexWrap: "wrap", justifyContent: "flex-start" }}>
         {vehicles.map((v) => (
