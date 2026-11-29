@@ -306,6 +306,34 @@ export function PartsCard({
         })
       )}
 
+      {base.length > list.length ? (
+        <Pressable
+          onPress={onSeeAll}
+          disabled={!onSeeAll}
+          style={({ pressed }) => ({
+            marginTop: 12,
+            paddingTop: 11,
+            borderTopWidth: 1,
+            borderColor: c.line,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            opacity: pressed && onSeeAll ? 0.7 : 1,
+          })}
+        >
+          <Ionicons name="alert-circle-outline" size={15} color={c.amber} />
+          <T size={10.5} weight="semi" color={c.amber} style={{ flex: 1 }}>
+            Mais {base.length - list.length} peça{base.length - list.length > 1 ? "s" : ""} para
+            trocar
+          </T>
+          {onSeeAll ? (
+            <T size={10.5} weight="semi" color={c.accent}>
+              Ver todas
+            </T>
+          ) : null}
+        </Pressable>
+      ) : null}
+
       <Sheet
         visible={!!editing}
         onClose={() => setEditing(null)}
