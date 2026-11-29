@@ -580,20 +580,27 @@ export function Toggle({
   value,
   onChange,
   disabled,
+  badge,
+  badgeColor,
 }: {
   label: string;
   desc?: string;
   value: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
+  badge?: string;
+  badgeColor?: string;
 }) {
   const { c } = useTheme();
   return (
     <Row style={{ paddingVertical: 9 }}>
       <View style={{ flex: 1, paddingRight: 14 }}>
-        <T size={12.5} weight="semi" color={disabled ? c.muted : c.text}>
-          {label}
-        </T>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <T size={12.5} weight="semi" color={disabled ? c.muted : c.text}>
+            {label}
+          </T>
+          {badge ? <Badge text={badge} color={badgeColor ?? c.accent} /> : null}
+        </View>
         {desc ? (
           <T size={10.5} color={c.muted} style={{ marginTop: 2, lineHeight: 15 }}>
             {desc}

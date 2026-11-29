@@ -250,6 +250,10 @@ function Root() {
     </>
   );
 
+  // Enquanto a sessão carrega, nenhuma tela é montada. Sem isso, um link direto
+  // para /boas-vindas podia abrir a tela antes do StoreProvider existir.
+  if (loading) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+
   // O store fica acima do stack inteiro: assim /abastecer (fora das abas) também tem dados
   if (!session) return tree;
   return <StoreProvider userId={session.userId}>{tree}</StoreProvider>;

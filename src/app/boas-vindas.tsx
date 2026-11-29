@@ -20,6 +20,7 @@ import { PermissionsCard } from "@/components/PermissionsCard";
 import { MOTO_MODELS } from "@/lib/parts";
 import { parseAmount } from "@/lib/format";
 import type { ProfileMode } from "@/lib/types";
+import { WAKE_PHRASES } from "@/lib/types";
 
 type TourItem = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -108,7 +109,7 @@ export default function BoasVindas() {
   const router = useRouter();
   const params = useLocalSearchParams<{ replay?: string }>();
   const replay = params.replay === "1";
-  const { c } = useTheme();
+  const { c, large, setLarge } = useTheme();
   const { vehicle, updateVehicle, updateSettings, state } = useStore();
 
   const [step, setStep] = useState(replay ? 2 : 0);
@@ -146,7 +147,9 @@ export default function BoasVindas() {
     setStep(2);
   };
 
-  const dots = replay ? [2, 4] : [0, 1, 2, 3, 4];
+  const dots = replay ? [2, 3, 4, 5] : [0, 1, 2, 3, 4, 5];
+  const wakeLabel =
+    WAKE_PHRASES.find((p) => p.id === state.settings.wakePhrase)?.label ?? "Fala aí, chefe";
 
   return (
     <Screen>
@@ -359,7 +362,7 @@ export default function BoasVindas() {
               </Row>
             </Card>
           ))}
-          <Btn title="Continuar" icon="arrow-forward" onPress={() => setStep(replay ? 4 : 3)} />
+          <Btn title="Continuar" icon="arrow-forward" onPress={() => setStep(3)} />
         </View>
       ) : null}
 
@@ -369,8 +372,8 @@ export default function BoasVindas() {
             Libere as permissões
           </T>
           <T size={12.5} color={c.muted} style={{ lineHeight: 19 }}>
-            É rápido: toque em permitir em cada item. Cada permissão é usada só para o que está
-            explicado aqui.
+            É rápido: toque em permitir em cada item. São necessárias para o app funcionar por
+            completo e cada uma é usada apenas para o que está explicado aqui.
           </T>
           <PermissionsCard showUsage={mode === "entregador"} />
           <Btn title="Continuar" icon="arrow-forward" onPress={() => setStep(4)} />
@@ -380,11 +383,112 @@ export default function BoasVindas() {
       {step === 4 ? (
         <View style={{ gap: 14 }}>
           <T size={26} weight="displayHeavy" style={{ letterSpacing: -0.8 }}>
+            Escolha seus atalhos
+          </T>
+          <T size={12.5} color={c.muted} style={{ lineHeight: 19 }}>
+            Tudo aqui é opcional. Ligue só o que for útil para você. O selo Recomendado mostra o que
+            mais ajuda no dia a dia — dá para mudar depois em Configurações.
+          </T>
+
+          <Card>
+            <Toggle
+              label="Fala aí, chefe"
+              desc="Chame o app pelo nome e fale o comando sem tocar no microfone. Usa mais bateria."
+              value={state.settings.wakeWord}
+              onChange={(v) => updateSettings({ wakeWord: v })}
+              badge="Recomendado"
+            />
+            {state.settings.wakeWord ? (
+              <>
+                <Label style={{ marginTop: 2 }}>Como quer chamar</Label>
+                <Row style={{ gap: 7, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+                  {WAKE_PHRASES.map((p) => (
+                    <Chip
+                      key={p.id}
+                      label={p.label}
+                      active={state.settings.wakePhrase === p.id}
+                      onPress={() => updateSettings({ wakePhrase: p.id })}
+                      small
+                    />
+                  ))}
+                </Row>
+                <T size={10} color={c.muted2} style={{ marginTop: 8, lineHeight: 15 }}>
+                  O celular vai pedir acesso ao microfone quando a escuta começar.
+                </T>
+              </>
+            ) : null}
+          </Card>
+
+          <Card>
+            <Toggle
+              label="Km automático"
+              desc="Conta os km das viagens de moto pelo GPS, sem abrir Waze ou Maps."
+              value={state.settings.tripTracking}
+              onChange={(v) => updateSettings({ tripTracking: v })}
+              badge="Recomendado"
+            />
+            {mode === "entregador" ? (
+              <>
+                <Toggle
+                  label="Iniciar turno ao abrir app de entrega"
+                  desc="Quando você volta ao No Corre depois do iFood, o turno começa sozinho."
+                  value={state.settings.autoApp}
+                  onChange={(v) => updateSettings({ autoApp: v })}
+                  badge="Opcional"
+                  badgeColor={c.muted}
+                />
+                {state.settings.autoApp ? (
+                  <T
+                    size={10}
+                    color={c.muted2}
+                    style={{ marginTop: -2, marginBottom: 4, lineHeight: 15 }}
+                  >
+                    Precisa do Acesso ao uso liberado no passo de permissões.
+                  </T>
+                ) : null}
+                <Toggle
+                  label="Fechar turno sozinho"
+                  desc={`No horário que você escolher (${state.settings.closeHour}), com resumo do dia.`}
+                  value={state.settings.autoClose}
+                  onChange={(v) => updateSettings({ autoClose: v })}
+                  badge="Opcional"
+                  badgeColor={c.muted}
+                />
+              </>
+            ) : null}
+          </Card>
+
+          <Card>
+            <Toggle
+              label="Letras grandes"
+              desc="Deixa os textos maiores para ler com facilidade."
+              value={large}
+              onChange={(v) => {
+                setLarge(v);
+                updateSettings({ largeText: v });
+              }}
+              badge="Opcional"
+              badgeColor={c.muted}
+            />
+          </Card>
+
+          <Btn title="Continuar" icon="arrow-forward" onPress={() => setStep(5)} />
+          <Pressable onPress={() => setStep(3)} hitSlop={8} style={{ alignItems: "center" }}>
+            <T size={11} color={c.muted2}>
+              Voltar
+            </T>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {step === 5 ? (
+        <View style={{ gap: 14 }}>
+          <T size={26} weight="displayHeavy" style={{ letterSpacing: -0.8 }}>
             Um atalho esperto
           </T>
           <T size={12.5} color={c.muted} style={{ lineHeight: 19 }}>
-            Ligue a escuta e chame o app pelo nome. Sem apertar microfone: fala o comando e, depois
-            de 2 segundos de silêncio, ele executa.
+            Com a escuta ligada, chame o app pelo nome. Sem apertar microfone: fale o comando e,
+            depois de 2 segundos de silêncio, ele executa.
           </T>
           <Card tone="accent">
             <Row style={{ justifyContent: "flex-start", gap: 12 }}>
@@ -402,19 +506,26 @@ export default function BoasVindas() {
               </View>
               <View style={{ flex: 1 }}>
                 <T size={14} weight="semi">
-                  “Fala aí, chefe”
+                  “{wakeLabel}”
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2, lineHeight: 15 }}>
-                  exemplo: “Fala aí, chefe, ganhei 25 no iFood”
+                  exemplo: “{wakeLabel},{" "}
+                  {mode === "entregador" ? "ganhei 25 no iFood" : "gastei 80 de luz"}”
                 </T>
               </View>
             </Row>
-            <Toggle
-              label="Ativar escuta"
-              desc="Usa o microfone e gasta mais bateria"
-              value={state.settings.wakeWord}
-              onChange={(v) => updateSettings({ wakeWord: v })}
-            />
+            <Row style={{ marginTop: 10, justifyContent: "flex-start", gap: 8 }}>
+              <Ionicons
+                name={state.settings.wakeWord ? "checkmark-circle" : "ellipse-outline"}
+                size={15}
+                color={state.settings.wakeWord ? c.accent : c.muted2}
+              />
+              <T size={10.5} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
+                {state.settings.wakeWord
+                  ? "Escuta ligada. Pode chamar quando quiser."
+                  : "Escuta desligada. Você pode ligar no passo anterior ou em Configurações."}
+              </T>
+            </Row>
           </Card>
           <Card>
             <Label>Dica</Label>
@@ -424,7 +535,7 @@ export default function BoasVindas() {
             </T>
           </Card>
           <Btn title="Começar a usar" icon="checkmark" onPress={() => finish(true)} />
-          <Pressable onPress={() => setStep(replay ? 2 : 3)} hitSlop={8} style={{ alignItems: "center" }}>
+          <Pressable onPress={() => setStep(4)} hitSlop={8} style={{ alignItems: "center" }}>
             <T size={11} color={c.muted2}>
               Voltar
             </T>
