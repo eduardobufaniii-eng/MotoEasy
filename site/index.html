@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>No Corre! — o app do entregador</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #070a08;
+        color: #e9f5ee;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      }
+      main {
+        max-width: 520px;
+        padding: 40px 24px;
+        text-align: center;
+      }
+      img {
+        width: 96px;
+        height: 96px;
+        border-radius: 24px;
+        margin-bottom: 22px;
+      }
+      h1 {
+        font-size: 30px;
+        margin: 0 0 8px;
+        letter-spacing: -0.5px;
+      }
+      p {
+        color: #a9c0b3;
+        line-height: 1.6;
+        margin: 0 0 28px;
+      }
+      a {
+        display: inline-block;
+        background: #3dff8b;
+        color: #070a08;
+        text-decoration: none;
+        font-weight: 700;
+        padding: 14px 22px;
+        border-radius: 999px;
+      }
+      small {
+        display: block;
+        margin-top: 26px;
+        color: #6f8579;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      
+      <img
+        src="data:image/png;base64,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"
+        alt="No Corre!"
+      />
+      <h1>No Corre!</h1>
+      <p>Ganhos, gastos e km da moto em um só lugar. Feito para quem vive de entregar.</p>
+      <a href="politica-de-privacidade.html">Política de privacidade</a>
+      <small>No Corre! não é afiliado ao iFood, Uber, 99Food, Keeta, Rappi ou Loggi.</small>
+    </main>
+  </body>
+</html>
