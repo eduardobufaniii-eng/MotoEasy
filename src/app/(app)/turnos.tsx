@@ -111,6 +111,9 @@ export default function Turnos() {
 
   const askRemove = async () => {
     if (!editId) return;
+    const id = editId;
+    // fecha a folha primeiro: a confirmação precisa abrir por cima, não atrás
+    setEditId(null);
     const ok = await confirm({
       title: "Apagar turno?",
       message: "Esse turno sai do histórico e deixa de contar nas horas e nos km.",
@@ -119,8 +122,7 @@ export default function Turnos() {
       icon: "trash-outline",
     });
     if (!ok) return;
-    removeShift(editId);
-    setEditId(null);
+    removeShift(id);
     show("Turno apagado.");
   };
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 declare const require: (id: string) => any;
 
@@ -16,6 +16,42 @@ export function speechModule(): any {
     }
   }
   return cached;
+}
+
+/**
+ * Um microfone por vez. Cada tela que grava segura o microfone e solta quando
+ * termina; a escuta de mãos livres (“fala aí, chefe”) pausa enquanto isso.
+ */
+const micHolders = new Set<string>();
+let micBusy = false;
+const micSubs = new Set<(busy: boolean) => void>();
+
+function emitMic() {
+  const next = micHolders.size > 0;
+  if (next === micBusy) return;
+  micBusy = next;
+  micSubs.forEach((fn) => fn(next));
+}
+
+export function holdMic(id: string) {
+  micHolders.add(id);
+  emitMic();
+}
+
+export function releaseMic(id: string) {
+  micHolders.delete(id);
+  emitMic();
+}
+
+export function isMicBusy() {
+  return micBusy;
+}
+
+export function onMicBusy(fn: (busy: boolean) => void) {
+  micSubs.add(fn);
+  return () => {
+    micSubs.delete(fn);
+  };
 }
 
 const messageFor = (code?: string) => {
@@ -56,14 +92,23 @@ export function useSpeech() {
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState<string | null>(null);
   const finalRef = useRef("");
+  const activeRef = useRef(false);
+  const id = useId();
 
   useEffect(() => {
     const M = speechModule()?.ExpoSpeechRecognitionModule;
     if (!M) return;
 
     const subs = [
-      M.addListener("start", () => setListening(true)),
-      M.addListener("end", () => setListening(false)),
+      M.addListener("start", () => {
+        setListening(true);
+        if (activeRef.current) holdMic(id);
+      }),
+      M.addListener("end", () => {
+        setListening(false);
+        activeRef.current = false;
+        releaseMic(id);
+      }),
       M.addListener("result", (e: any) => {
         const t = e?.results?.[0]?.transcript ?? "";
         if (!t) return;
@@ -78,13 +123,17 @@ export function useSpeech() {
         if (e?.error === "aborted") return;
         setError(messageFor(e?.error));
         setListening(false);
+        activeRef.current = false;
+        releaseMic(id);
       }),
     ];
 
     return () => {
       subs.forEach((s: any) => s?.remove?.());
+      activeRef.current = false;
+      releaseMic(id);
     };
-  }, []);
+  }, [id]);
 
   const start = useCallback(async () => {
     const M = speechModule()?.ExpoSpeechRecognitionModule;
@@ -101,6 +150,8 @@ export function useSpeech() {
       finalRef.current = "";
       setTranscript("");
       setError(null);
+      activeRef.current = true;
+      holdMic(id);
       M.start({
         lang: "pt-BR",
         interimResults: true,
@@ -110,9 +161,11 @@ export function useSpeech() {
       });
       setListening(true);
     } catch {
+      activeRef.current = false;
+      releaseMic(id);
       setError("Não consegui abrir o microfone.");
     }
-  }, []);
+  }, [id]);
 
   const stop = useCallback(() => {
     const M = speechModule()?.ExpoSpeechRecognitionModule;
@@ -121,8 +174,10 @@ export function useSpeech() {
     } catch {
       // ignore
     }
+    activeRef.current = false;
+    releaseMic(id);
     setListening(false);
-  }, []);
+  }, [id]);
 
   const reset = useCallback(() => {
     finalRef.current = "";

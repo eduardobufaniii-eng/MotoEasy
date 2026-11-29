@@ -416,20 +416,22 @@ export default function Moto() {
   };
 
   const confirmRemoveVehicle = async () => {
+    const v = vehicle;
+    // fecha a folha antes da confirmação, para o diálogo não abrir atrás dela
+    setEditOpen(false);
     const ok = await confirm({
       title: "Apagar esta moto?",
-      message: `${vehicle.alias} · ${vehicle.model}. As peças dela saem junto. Turnos e viagens antigos continuam no histórico.`,
+      message: `${v.alias} · ${v.model}. As peças dela saem junto. Turnos e viagens antigos continuam no histórico.`,
       confirmLabel: "Apagar moto",
       tone: "danger",
       icon: "trash-outline",
     });
     if (!ok) return;
-    const done = removeVehicle(vehicle.id);
+    const done = removeVehicle(v.id);
     if (!done) {
       show("Não consegui apagar: o app precisa de uma moto ativa.", "alert-circle");
       return;
     }
-    setEditOpen(false);
     show("Moto apagada.");
   };
 

@@ -22,7 +22,6 @@ import { WAKE_PHRASES, type ProfileMode } from "@/lib/types";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
 import { testReminder } from "@/lib/reminders";
-import { money } from "@/lib/format";
 import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 
 const MODES: { id: ProfileMode; title: string; desc: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -44,16 +43,7 @@ export default function Config() {
   const router = useRouter();
   const { c, mode: themeMode, setMode: setThemeMode, accent, setAccent, large, setLarge } =
     useTheme();
-  const {
-    state,
-    vehicle,
-    updateSettings,
-    resetInstallment,
-    syncState,
-    lastSync,
-    syncNow,
-    setMode,
-  } = useStore();
+  const { state, updateSettings, syncState, lastSync, syncNow, setMode } = useStore();
   const { session, signOut, configured } = useAuth();
   const { show } = useToast();
   const { confirm, notify } = useConfirm();
@@ -112,20 +102,6 @@ export default function Config() {
       dailyGoal: next === "entregador" ? state.settings.dailyGoal || 200 : 0,
     });
     show(`Modo ${label}.`);
-  };
-
-  const confirmResetInst = async () => {
-    const ok = await confirm({
-      title: "Zerar financiamento?",
-      message:
-        "Apaga valor da parcela, total de parcelas, parcelas pagas e vencimento. Não dá para desfazer.",
-      confirmLabel: "Zerar tudo",
-      tone: "danger",
-      icon: "close-circle-outline",
-    });
-    if (!ok) return;
-    resetInstallment();
-    show("Financiamento zerado.");
   };
 
   const confirmSignOut = async () => {
@@ -222,6 +198,42 @@ export default function Config() {
 
       <Card style={{ marginTop: 12 }}>
         <Row>
+          <Label>Fala aí, chefe</Label>
+          <Badge text="Mãos livres" color={c.blue} />
+        </Row>
+        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
+          Chame pelo nome e fale o comando sem apertar o microfone. Depois de 5 segundos de silêncio,
+          o app executa. Precisa do app aberto na tela — se você trocar para o iFood, a escuta pausa.
+        </T>
+        <Toggle
+          label="Escutar o tempo todo"
+          desc="Usa o microfone e gasta mais bateria"
+          value={state.settings.wakeWord}
+          onChange={(v) => {
+            updateSettings({ wakeWord: v });
+            show(v ? "Pode chamar: “Fala aí, chefe”." : "Escuta desligada.");
+          }}
+        />
+        <Label style={{ marginTop: 8 }}>Como quer ser chamado</Label>
+        <Row style={{ gap: 7, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
+          {WAKE_PHRASES.map((p) => (
+            <Chip
+              key={p.id}
+              label={p.label}
+              active={state.settings.wakePhrase === p.id}
+              onPress={() => updateSettings({ wakePhrase: p.id })}
+              small
+            />
+          ))}
+        </Row>
+        <T size={10} color={c.muted2} style={{ marginTop: 8, lineHeight: 15 }}>
+          Exemplos: “Fala aí, chefe, ganhei 30 no iFood”, “Fala aí, chefe, quanto sobrou hoje?”,
+          “Fala aí, chefe, abre as contas”.
+        </T>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row>
           <Label>Aparência</Label>
           <Badge text={themeMode === "dark" ? "Escuro" : "Claro"} color={c.accent} />
         </Row>
@@ -263,76 +275,6 @@ export default function Config() {
             updateSettings({ largeText: v });
           }}
         />
-      </Card>
-
-      <Card style={{ marginTop: 12 }}>
-        <Row>
-          <Label>Fala aí, chefe</Label>
-          <Badge text="Mãos livres" color={c.blue} />
-        </Row>
-        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
-          Chame pelo nome e fale o comando sem apertar o microfone. Depois de 5 segundos de silêncio,
-          o app executa. Funciona melhor com o app aberto.
-        </T>
-        <Toggle
-          label="Escutar o tempo todo"
-          desc="Usa o microfone e gasta mais bateria"
-          value={state.settings.wakeWord}
-          onChange={(v) => {
-            updateSettings({ wakeWord: v });
-            show(v ? "Pode chamar: “Fala aí, chefe”." : "Escuta desligada.");
-          }}
-        />
-        <Label style={{ marginTop: 8 }}>Como quer ser chamado</Label>
-        <Row style={{ gap: 7, marginTop: 8, flexWrap: "wrap", justifyContent: "flex-start" }}>
-          {WAKE_PHRASES.map((p) => (
-            <Chip
-              key={p.id}
-              label={p.label}
-              active={state.settings.wakePhrase === p.id}
-              onPress={() => updateSettings({ wakePhrase: p.id })}
-              small
-            />
-          ))}
-        </Row>
-        <T size={10} color={c.muted2} style={{ marginTop: 8, lineHeight: 15 }}>
-          Exemplos: “Fala aí, chefe, ganhei 30 no iFood”, “Fala aí, chefe, quanto sobrou hoje?”,
-          “Fala aí, chefe, abre as contas”.
-        </T>
-      </Card>
-
-      <Card style={{ marginTop: 12 }}>
-        <Row>
-          <Label>Parcela da moto</Label>
-          <Badge
-            text={vehicle.installmentTotal > 0 ? `${vehicle.installmentPaid}/${vehicle.installmentTotal}` : "Sem parcela"}
-            color={vehicle.installmentTotal > 0 ? c.amber : c.muted}
-          />
-        </Row>
-        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
-          {vehicle.installmentTotal > 0
-            ? `Parcela de ${money(vehicle.installmentAmount)} · vence dia ${vehicle.installmentDay}.`
-            : "Nenhum financiamento configurado nesta moto."}
-        </T>
-        <Row style={{ gap: 8, marginTop: 12 }}>
-          <Btn
-            title="Editar parcela"
-            icon="calendar-outline"
-            small
-            variant="soft"
-            onPress={() => router.push("/moto")}
-            style={{ flex: 1 }}
-          />
-          <Btn
-            title="Zerar"
-            icon="refresh-outline"
-            small
-            variant="danger"
-            disabled={vehicle.installmentTotal <= 0}
-            onPress={() => void confirmResetInst()}
-            style={{ flex: 1 }}
-          />
-        </Row>
       </Card>
 
       <Card style={{ marginTop: 12 }}>
@@ -409,7 +351,7 @@ export default function Config() {
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.3.1
+          No Corre! v0.3.2
         </T>
         <T size={9.5} color={c.muted2}>
           Feito para quem roda — e para quem só cuida da moto

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef } from "react";
-import { AppState, Platform } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useStore } from "@/lib/store";
-import { speechModule } from "@/lib/useSpeech";
+import { isMicBusy, onMicBusy, speechModule } from "@/lib/useSpeech";
 import { useToast } from "@/components/Toast";
 import type { WakePhrase } from "@/lib/types";
 
@@ -23,14 +23,43 @@ const PHRASES: Record<WakePhrase, string[]> = {
   chefe: [
     "fala ai chefe",
     "fala ai xefe",
+    "fala ai chefi",
+    "fala ai cheve",
+    "falai chefe",
     "fala chefe",
     "oi chefe",
     "e ai chefe",
+    "eai chefe",
     "ei chefe",
+    "opa chefe",
     "fala a chefe",
   ],
-  corre: ["oi corre", "ei corre", "fala corre", "oi corr", "e ai corre"],
-  patrao: ["e ai patrao", "oi patrao", "fala patrao", "ei patrao"],
+  corre: [
+    "oi corre",
+    "ei corre",
+    "fala corre",
+    "oi corr",
+    "e ai corre",
+    "eai corre",
+    "opa corre",
+  ],
+  patrao: [
+    "e ai patrao",
+    "eai patrao",
+    "oi patrao",
+    "fala patrao",
+    "ei patrao",
+    "opa patrao",
+  ],
+};
+
+const GREETINGS = ["fala", "falai", "falaa", "oi", "ei", "eai", "opa", "alo", "ola"];
+
+/** o que o reconhecimento costuma escrever no lugar do nome */
+const TARGETS: Record<WakePhrase, string[]> = {
+  chefe: ["chefe", "chefi", "xefe", "xefi", "cheve", "chef"],
+  corre: ["corre", "corr", "core", "kore"],
+  patrao: ["patrao", "patra"],
 };
 
 /** devolve o fim da frase-chave dentro do texto normalizado, ou -1 */
@@ -40,13 +69,26 @@ function wakeEnd(text: string, phrase: WakePhrase) {
     const i = text.lastIndexOf(p);
     if (i >= 0 && i + p.length > end) end = i + p.length;
   }
+  if (end >= 0) return end;
+
+  // tolerância para o que o reconhecimento costuma escrever errado
+  const words = text.split(" ");
+  const targets = TARGETS[phrase] ?? TARGETS.chefe;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (!targets.some((t) => w === t || w.startsWith(t))) continue;
+    const before = words.slice(Math.max(0, i - 3), i);
+    const called = before.some((g) => GREETINGS.includes(g)) || (i === 0 && w === targets[0]);
+    if (!called) continue;
+    end = words.slice(0, i + 1).join(" ").length;
+  }
   return end;
 }
 
 /**
  * Escuta contínua de mãos livres: chama “fala aí, chefe”, espera o comando e
  * executa depois de 5 segundos de silêncio. Fica desligada por padrão e pausa
- * sozinha quando o microfone já está sendo usado (bot/abastecer).
+ * sozinha quando outra tela está usando o microfone (bot, abastecer, voz).
  */
 export function WakeWord() {
   const { state } = useStore();
@@ -56,21 +98,31 @@ export function WakeWord() {
 
   const enabled = state.settings.wakeWord;
   const phrase = state.settings.wakePhrase;
-  const paused = pathname.startsWith("/bot") || pathname.startsWith("/abastecer");
+  const [micBusy, setMicBusy] = useState(isMicBusy);
+  const paused =
+    micBusy || pathname.startsWith("/bot") || pathname.startsWith("/abastecer");
+
+  useEffect(() => onMicBusy(setMicBusy), []);
 
   const enabledRef = useRef(enabled);
   const pausedRef = useRef(paused);
   const phraseRef = useRef<WakePhrase>(phrase);
   const runningRef = useRef(false);
   const blockedRef = useRef(false);
+  const warnedRef = useRef(false);
+  const permWarnedRef = useRef(false);
   const askingRef = useRef(false);
+  const stopIntentRef = useRef(false);
+  const failRef = useRef(0);
   const armedRef = useRef(false);
   const commandRef = useRef("");
   const baseRef = useRef("");
   const finalRef = useRef("");
   const interimRef = useRef("");
+  const lastTextRef = useRef("");
   const silenceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restartRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startRef = useRef<() => void>(() => {});
   const aliveRef = useRef(true);
 
   useEffect(() => {
@@ -85,9 +137,12 @@ export function WakeWord() {
   }, [phrase]);
 
   const stop = useCallback(() => {
+    stopIntentRef.current = true;
     runningRef.current = false;
+    const M = speechModule()?.ExpoSpeechRecognitionModule;
     try {
-      speechModule()?.ExpoSpeechRecognitionModule?.stop?.();
+      if (M?.abort) M.abort();
+      else M?.stop?.();
     } catch {
       // módulo pode não existir no preview web
     }
@@ -111,6 +166,9 @@ export function WakeWord() {
     armedRef.current = false;
     commandRef.current = "";
     baseRef.current = "";
+    finalRef.current = "";
+    interimRef.current = "";
+    lastTextRef.current = "";
     clearSilence();
   }, [clearSilence]);
 
@@ -133,6 +191,7 @@ export function WakeWord() {
 
   const handleText = useCallback(
     (text: string) => {
+      if (!enabledRef.current || pausedRef.current) return;
       const t = clean(text);
       if (!t) return;
 
@@ -148,16 +207,33 @@ export function WakeWord() {
         const current = end >= 0 ? t.slice(end).trim() : t;
         commandRef.current = [baseRef.current, current].filter(Boolean).join(" ").trim();
       }
-      scheduleSilence();
+
+      // só reinicia o relógio do silêncio quando entrou palavra nova
+      if (t !== lastTextRef.current || !silenceRef.current) {
+        lastTextRef.current = t;
+        scheduleSilence();
+      }
     },
     [scheduleSilence, show]
   );
 
   const start = useCallback(async () => {
     const M = speechModule()?.ExpoSpeechRecognitionModule;
+    if (!M) {
+      if (enabledRef.current && !pausedRef.current && !warnedRef.current) {
+        warnedRef.current = true;
+        show("A escuta só roda no celular com o app instalado.", "phone-portrait-outline");
+      }
+      return;
+    }
+    if (typeof M.isRecognitionAvailable === "function" && !M.isRecognitionAvailable()) {
+      if (enabledRef.current && !pausedRef.current && !warnedRef.current) {
+        warnedRef.current = true;
+        show("Este aparelho não tem reconhecimento de voz.", "alert-circle");
+      }
+      return;
+    }
     if (
-      !M ||
-      Platform.OS === "web" ||
       !enabledRef.current ||
       pausedRef.current ||
       runningRef.current ||
@@ -166,23 +242,40 @@ export function WakeWord() {
     ) {
       return;
     }
+
     askingRef.current = true;
     try {
-      const perm = await M.requestPermissionsAsync?.();
+      const before = await M.getPermissionsAsync?.();
+      let granted = before?.granted;
+      if (!granted && before?.canAskAgain !== false) {
+        const asked = await M.requestPermissionsAsync?.();
+        granted = asked?.granted;
+      }
       askingRef.current = false;
-      if (perm && perm.granted === false) {
+
+      if (granted === false) {
         blockedRef.current = true;
+        if (!permWarnedRef.current) {
+          permWarnedRef.current = true;
+          show("Libere o microfone e o reconhecimento de voz nos ajustes do celular.", "alert-circle");
+        }
         return;
       }
       if (!enabledRef.current || pausedRef.current) return;
+
+      stopIntentRef.current = false;
       finalRef.current = "";
       interimRef.current = "";
+      lastTextRef.current = "";
       runningRef.current = true;
       M.start({
         lang: "pt-BR",
         interimResults: true,
         continuous: true,
         maxAlternatives: 1,
+        // ajuda a reconhecer a frase curta de chamada
+        iosTaskHint: "confirmation",
+        androidIntentOptions: { EXTRA_LANGUAGE_MODEL: "web_search" },
         contextualStrings: [
           "fala aí chefe",
           "fala aí patrão",
@@ -203,21 +296,35 @@ export function WakeWord() {
     } catch {
       askingRef.current = false;
       runningRef.current = false;
+      if (restartRef.current) clearTimeout(restartRef.current);
+      restartRef.current = setTimeout(() => {
+        if (aliveRef.current && enabledRef.current && !pausedRef.current && !blockedRef.current) {
+          void startRef.current();
+        }
+      }, 1200);
     }
-  }, []);
+  }, [show]);
+
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
 
   const scheduleRestart = useCallback(() => {
     clearRestart();
+    if (!aliveRef.current || !enabledRef.current || pausedRef.current || blockedRef.current) return;
+    if (stopIntentRef.current) return;
+    const delay = failRef.current === 0 ? 400 : Math.min(8000, 500 * 2 ** failRef.current);
     restartRef.current = setTimeout(() => {
       if (!aliveRef.current || !enabledRef.current || pausedRef.current || blockedRef.current) return;
       finalRef.current = "";
       interimRef.current = "";
+      lastTextRef.current = "";
       if (armedRef.current) baseRef.current = commandRef.current;
-      void start();
-    }, 400);
-  }, [clearRestart, start]);
+      void startRef.current();
+    }, delay);
+  }, [clearRestart]);
 
-  // liga/desliga conforme a configuração, a tela atual e a permissão
+  // liga/desliga conforme a configuração, a tela atual e o microfone
   useEffect(() => {
     enabledRef.current = enabled;
     pausedRef.current = paused;
@@ -230,6 +337,7 @@ export function WakeWord() {
     }
 
     blockedRef.current = false;
+    warnedRef.current = false;
     void start();
 
     return () => {
@@ -243,6 +351,8 @@ export function WakeWord() {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "active") {
+        // o usuário pode ter liberado o microfone nos ajustes enquanto estava fora
+        blockedRef.current = false;
         if (enabledRef.current && !pausedRef.current) void start();
       } else {
         stop();
@@ -254,9 +364,13 @@ export function WakeWord() {
 
   useEffect(() => {
     const M = speechModule()?.ExpoSpeechRecognitionModule;
-    if (!M || Platform.OS === "web") return;
+    if (!M) return;
 
     const subs = [
+      M.addListener("start", () => {
+        runningRef.current = true;
+        failRef.current = 0;
+      }),
       M.addListener("result", (e: any) => {
         const t = e?.results?.[0]?.transcript ?? "";
         if (!t) return;
@@ -275,10 +389,12 @@ export function WakeWord() {
       M.addListener("error", (e: any) => {
         runningRef.current = false;
         const code = e?.error;
+        if (code === "aborted") return;
         if (code === "not-allowed" || code === "service-not-allowed") {
           blockedRef.current = true;
           return;
         }
+        failRef.current += 1;
         if (enabledRef.current && !pausedRef.current) scheduleRestart();
       }),
     ];

@@ -6,7 +6,7 @@ import { useTheme } from "@/lib/theme";
 import { parseAmount } from "@/lib/format";
 import { EXPENSES, PLATFORMS, type TxType } from "@/lib/types";
 import { parseSpoken } from "@/lib/voice";
-import { useSpeech } from "@/lib/useSpeech";
+import { holdMic, releaseMic, useSpeech } from "@/lib/useSpeech";
 import { Btn, Card, Chip, F, Label, Sheet, T } from "./ui";
 import { useToast } from "./Toast";
 
@@ -34,7 +34,10 @@ export function VoiceSheet({
   const [pulse] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
+    // enquanto a folha de voz está aberta, a escuta de mãos livres fica quieta
+    holdMic("voice-sheet");
     return () => {
+      releaseMic("voice-sheet");
       speech.stop();
       speech.reset();
     };
