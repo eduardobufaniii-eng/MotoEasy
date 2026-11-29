@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -17,6 +17,8 @@ import {
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { PermissionsCard } from "@/components/PermissionsCard";
+import { useToast } from "@/components/Toast";
+import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 import { MOTO_MODELS } from "@/lib/parts";
 import { parseAmount } from "@/lib/format";
 import type { ProfileMode } from "@/lib/types";
@@ -111,13 +113,41 @@ export default function BoasVindas() {
   const replay = params.replay === "1";
   const { c, large, setLarge } = useTheme();
   const { vehicle, updateVehicle, updateSettings, state } = useStore();
+  const { show } = useToast();
 
   const [step, setStep] = useState(replay ? 2 : 0);
   const [mode, setMode] = useState<ProfileMode>(state.settings.mode ?? "entregador");
+  const [tripOn, setTripOn] = useState(state.settings.tripTracking);
+  const [tripBusy, setTripBusy] = useState(false);
   const [alias, setAlias] = useState(vehicle.alias === "Minha moto" ? "" : vehicle.alias);
   const [model, setModel] = useState(vehicle.model ?? "");
   const [year, setYear] = useState(String(vehicle.year || new Date().getFullYear()));
   const [km, setKm] = useState(vehicle.km ? String(vehicle.km) : "");
+
+  useEffect(() => {
+    void isTripWatchEnabled().then(setTripOn);
+  }, []);
+
+  const toggleTrip = async (v: boolean) => {
+    setTripBusy(true);
+    if (v) {
+      const r = await startTripWatch();
+      setTripBusy(false);
+      if (!r.ok) {
+        show(r.error ?? "Não deu para ligar o km automático.");
+        return;
+      }
+      setTripOn(true);
+      updateSettings({ tripTracking: true });
+      show("Km automático ligado.");
+    } else {
+      await stopTripWatch();
+      setTripBusy(false);
+      setTripOn(false);
+      updateSettings({ tripTracking: false });
+      show("Km automático desligado.");
+    }
+  };
 
   const finish = (skipBike = false) => {
     if (!skipBike && !replay) {
@@ -423,8 +453,9 @@ export default function BoasVindas() {
             <Toggle
               label="Km automático"
               desc="Conta os km das viagens de moto pelo GPS, sem abrir Waze ou Maps."
-              value={state.settings.tripTracking}
-              onChange={(v) => updateSettings({ tripTracking: v })}
+              value={tripOn}
+              onChange={(v) => void toggleTrip(v)}
+              disabled={tripBusy}
               badge="Recomendado"
             />
             {mode === "entregador" ? (
