@@ -40,22 +40,44 @@ se um dia trocar: **Credentials → OAuth client ID → Web application**, copia
 falta só conferir em **Google Auth Platform → Audience**: ou adiciona seu email em **Test users**,
 ou clica **Publish app**. em Testing só os test users entram (dá "access blocked" pros outros).
 
-## 3. facebook (10 min, precisa da sua conta Meta)
+## 3. facebook (feito em 29/11)
 
-1. [developers.facebook.com](https://developers.facebook.com) → **My Apps → Create app**.
-2. caso de uso: **Authenticate and request data from users with Facebook Login**; tipo **Consumer**.
-3. adiciona o produto **Facebook Login** → **Settings**:
-   - **Client OAuth Login**: on
-   - **Web OAuth Login**: on
-   - **Valid OAuth Redirect URIs**: `https://svyuxvipbblkeiqdmhgg.supabase.co/auth/v1/callback`
-4. **Settings → Basic**: pega **App ID** e **App Secret**. preenche também:
-   - **Privacy Policy URL** (obrigatório pra ficar Live)
-   - **User data deletion** (pode ser uma URL simples explicando como pedir exclusão)
-   - categoria do app
-5. no supabase: **Authentication → Providers → Facebook** → ativa, cola App ID e App Secret, salva.
-6. no facebook, muda **App Mode** pra **Live**. em Development só admins/testers entram.
+app **No Corre!**, id `1462468218727854`, caso de uso **Login com o Facebook**.
 
-> sem o App ID e o App Secret, o supabase responde `400` no provedor facebook — é o que acontece hoje.
+o que ficou configurado na Meta (tudo em `developers.facebook.com/apps/1462468218727854`):
+
+| campo | valor |
+| --- | --- |
+| URI de redirecionamento do OAuth válido | `https://svyuxvipbblkeiqdmhgg.supabase.co/auth/v1/callback` |
+| Domínios do aplicativo | `svyuxvipbblkeiqdmhgg.supabase.co` |
+| Plataforma Website (URL do site) | `https://eduardobufaniii-eng.github.io/MotoEasy/site/` |
+| URL da Política de Privacidade | `https://eduardobufaniii-eng.github.io/MotoEasy/site/politica-de-privacidade.html` |
+| Exclusão de dados do usuário | a mesma URL |
+| Categoria | Utilitários e produtividade |
+| Ícone | `assets/icon.png` (1024 × 1024) |
+
+no supabase: **Authentication → Providers → Facebook** ativo com o App ID e a App Secret.
+
+**atenção nas três armadilhas que travaram o login:**
+
+1. **Domínios do aplicativo** precisam ter `svyuxvipbblkeiqdmhgg.supabase.co`, senão o Facebook
+   responde "O domínio dessa URL não está incluído nos domínios do app" antes de qualquer login.
+   `localhost` **não é aceito** nesse campo (a Meta exige domínio de nível superior).
+2. a permissão **`email`** precisa ser adicionada em **Casos de uso → Personalizar → Permissões e
+   recursos → email → Adicionar**. sem ela o diálogo falha com "Invalid Scopes: email".
+3. a lista **URIs de redirecionamento do OAuth válidos** fica em **Casos de uso → Personalizar →
+   Configurações**, não em Configurações → Básico. salvar em Básico não mexe nela.
+
+### publicar (pendente)
+
+o botão **Publicar** está bloqueado pedindo **Verificação da empresa**
+(`developers.facebook.com/apps/1462468218727854/go_live`). enquanto isso o app fica em
+**Desenvolvimento** e só entra quem está em **Usuários de teste** (o dono já entra como admin).
+
+a permissão `email` também aparece como "Pronto para teste": para o público geral ela passa por
+**Análise do app**. o `public_profile` é liberado automaticamente.
+
+> o login por email/senha e o Google não dependem disso e já funcionam para todos.
 
 ## 4. testar
 
@@ -77,6 +99,8 @@ email em **Test users** — ajusta em Google Auth Platform → Audience.
 | `redirect url not allowed` | falta a URL nas Redirect URLs do supabase |
 | volta pro app mas não loga | falta `nocorre://auth-callback` nas Redirect URLs do supabase |
 | `URL Blocked` no facebook | URI de redirect não cadastrada, ou app ainda em Development |
+| `O domínio dessa URL não está incluído nos domínios do app` | falta o domínio do callback em **Domínios do aplicativo** |
+| `Invalid Scopes: email` | falta adicionar a permissão `email` no caso de uso de login |
 | `access_denied` | você cancelou a tela de consentimento |
 
 ## observações
