@@ -51,7 +51,7 @@ export default function Turnos() {
   const goal = s.dailyGoal;
   const pct = goal > 0 ? day.net / goal : 0;
   const history = state.shifts.slice(0, 12);
-  const { app: lastApp, access, supported } = useForegroundApp(s.autoApp);
+  const { app: lastApp, access, supported, recent } = useForegroundApp(s.autoApp);
   const automationOn = [s.autoApp, s.autoClose, s.autoShift].filter(Boolean).length;
 
   const openEdit = (id: string) => {
@@ -291,7 +291,14 @@ export default function Turnos() {
               <T size={10.5} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
                 {lastApp
                   ? `Acesso ao uso liberado. Último app: ${lastApp.platform}, ${agoText(lastApp.minutesAgo)}.`
-                  : "Acesso ao uso liberado. Nenhum app de entrega detectado ainda."}
+                  : `Acesso ao uso liberado. Nenhum app de entrega detectado ainda.${
+                      recent.length > 0
+                        ? ` Últimos apps: ${recent
+                            .slice(0, 4)
+                            .map((r) => `${r.label} ${agoText(r.minutesAgo)}`)
+                            .join(", ")}.`
+                        : ""
+                    }`}
               </T>
             </Row>
           ) : (

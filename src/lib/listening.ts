@@ -5,15 +5,17 @@
  */
 export type ListeningState = {
   armed: boolean;
+  /** ainda não ouviu o nome, mas já está ouvindo a frase (feedback imediato) */
+  hint: boolean;
   text: string;
 };
 
-let current: ListeningState = { armed: false, text: "" };
+let current: ListeningState = { armed: false, hint: false, text: "" };
 const subs = new Set<() => void>();
 
-export function setListening(armed: boolean, text = "") {
-  if (current.armed === armed && current.text === text) return;
-  current = { armed, text };
+export function setListening(armed: boolean, text = "", hint = false) {
+  if (current.armed === armed && current.text === text && current.hint === hint) return;
+  current = { armed, hint, text };
   subs.forEach((fn) => fn());
 }
 

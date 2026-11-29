@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, PageHeader, Card, Row, Label, T, Bar, Stat, Btn } from "@/components/ui";
+import { Screen, PageHeader, Card, Row, Label, T, Bar, Stat } from "@/components/ui";
 import { ShiftCard } from "@/components/ShiftCard";
 import { TxSheet } from "@/components/TxSheet";
 import { VoiceSheet } from "@/components/VoiceSheet";
@@ -78,7 +78,7 @@ function Quick({
 }
 
 export default function Painel() {
-  const { state, vehicle, beginShift, stopShift, syncState, lastSync, syncWarning } = useStore();
+  const { state, vehicle, syncState, lastSync, syncWarning } = useStore();
   const { c } = useTheme();
   const router = useRouter();
   const [sheet, setSheet] = useState<TxType | null>(null);
@@ -342,57 +342,6 @@ export default function Painel() {
         </Pressable>
       </View>
 
-      {state.settings.quickActions ? (
-        <Card style={{ marginTop: 12 }}>
-          <Row>
-            <Label>Atalho rápido</Label>
-            <T size={9.5} color={c.muted2}>
-              Um toque
-            </T>
-          </Row>
-          <Row style={{ gap: 8, marginTop: 10 }}>
-            <Btn
-              title={personal ? "Entrada" : "Ganhei"}
-              icon="arrow-down"
-              small
-              variant="soft"
-              onPress={() => setSheet("in")}
-              style={{ flex: 1 }}
-            />
-            <Btn
-              title="Gastei"
-              icon="arrow-up"
-              small
-              variant="ghost"
-              onPress={() => setSheet("out")}
-              style={{ flex: 1 }}
-            />
-            {personal ? (
-              <Btn
-                title="Relatório"
-                icon="stats-chart-outline"
-                small
-                variant="ghost"
-                onPress={() => router.push("/relatorio")}
-                style={{ flex: 1 }}
-              />
-            ) : (
-              <Btn
-                title={state.activeShift ? "Fechar" : "Turno"}
-                icon={state.activeShift ? "stop" : "play"}
-                small
-                variant="ghost"
-                onPress={() => {
-                  if (state.activeShift) void stopShift();
-                  else beginShift("manual");
-                }}
-                style={{ flex: 1 }}
-              />
-            )}
-          </Row>
-        </Card>
-      ) : null}
-
       {tips.length > 0 ? (
         <Card style={{ marginTop: 12 }}>
           <Row>
@@ -532,35 +481,6 @@ export default function Painel() {
           </Row>
         </>
       )}
-
-      <Card style={{ marginTop: 12 }}>
-        <Label>Atalhos rápidos</Label>
-        <Row style={{ gap: 8, marginTop: 10, flexWrap: "wrap", justifyContent: "flex-start" }}>
-          <Btn title="Contas" icon="receipt-outline" small variant="ghost" onPress={() => router.push("/contas")} />
-          {personal ? null : (
-            <Btn title="Viagens" icon="navigate-outline" small variant="ghost" onPress={() => router.push("/viagens")} />
-          )}
-          <Btn title="Combustível" icon="water-outline" small variant="ghost" onPress={() => router.push("/combustivel")} />
-          <Btn
-            title="Documentos"
-            icon="document-text-outline"
-            small
-            variant="ghost"
-            onPress={() => router.push("/documentos")}
-          />
-          <Btn
-            title="Serviços"
-            icon="construct-outline"
-            small
-            variant="ghost"
-            onPress={() => router.push("/servicos")}
-          />
-          <Btn title="Perto de mim" icon="location-outline" small variant="ghost" onPress={() => router.push("/perto")} />
-          <Btn title="Relatório" icon="stats-chart-outline" small variant="ghost" onPress={() => router.push("/relatorio")} />
-          <Btn title="E se...?" icon="flask-outline" small variant="ghost" onPress={() => router.push("/simulador")} />
-          <Btn title="Ajustes" icon="settings-outline" small variant="ghost" onPress={() => router.push("/config")} />
-        </Row>
-      </Card>
 
       {syncState !== "off" ? (
         <Pressable

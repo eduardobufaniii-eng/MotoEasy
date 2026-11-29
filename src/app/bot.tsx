@@ -38,6 +38,9 @@ const SUGGESTIONS = [
   "Quanto ganhei hoje?",
   "Quanto gastei essa semana?",
   "Quanto falta para a meta?",
+  "Quero guardar 20 por dia",
+  "Adicionar conta de aluguel de 1.000 reais",
+  "Paguei o aluguel",
   "Qual minha média de combustível?",
   "Quanto tenho de contas em aberto?",
   "Quantos km rodei hoje?",
@@ -49,6 +52,9 @@ const SUGGESTIONS = [
 const SUGGESTIONS_PERSONAL = [
   "Quanto gastei esse mês?",
   "Quanto tenho de contas em aberto?",
+  "Quero guardar 20 por dia",
+  "Adicionar conta de aluguel de 1.000 reais",
+  "Paguei a conta de água",
   "Qual minha média de combustível?",
   "Quantos km rodei hoje?",
   "Quando vence o documento da moto?",
@@ -60,11 +66,12 @@ const SUGGESTIONS_PERSONAL = [
 const WELCOME =
   "Oi! Eu sou o Piloto. Fala ou escreve que eu lanço e respondo sem você precisar procurar no app.\n" +
   "Tenta: “Ganhei 25 no iFood”, “Gastei 50 de gasolina”, “Quanto sobrou hoje?”.\n" +
-  "Também entendo frases compridas: “Procura para mim acessórios da minha moto no Mercado Livre e na Shopee”.";
+  "Também guardo no plano (“Quero guardar 20 por dia”), cadastro contas (“Adicionar conta de aluguel de 1.000 reais”) e marco como paga (“Paguei o aluguel”).";
 
 const WELCOME_PERSONAL =
   "Oi! Eu sou o Piloto. Fala ou escreve que eu lanço e respondo sem você precisar procurar no app.\n" +
-  "Tenta: “Gastei 80 de luz”, “Quanto tenho de contas?”, “Abre o combustível”.";
+  "Tenta: “Gastei 80 de luz”, “Quanto tenho de contas?”, “Abre o combustível”.\n" +
+  "Também guardo no plano (“Quero guardar 20 por dia”) e cadastro contas fixas (“Adicionar conta de aluguel de 1.000 reais”).";
 
 export default function BotRoute() {
   const store = useStoreMaybe();
@@ -100,6 +107,12 @@ function Bot() {
     stopShift,
     replacePart,
     updateVehicle,
+    updateSettings,
+    addBill,
+    updateBill,
+    removeBill,
+    payBill,
+    addPart,
     addFuelLog,
     setMode,
   } = useStore();
@@ -135,6 +148,12 @@ function Bot() {
           stopShift,
           replacePart,
           updateVehicle,
+          updateSettings,
+          addBill,
+          updateBill,
+          removeBill,
+          payBill,
+          addPart,
           addFuelLog,
           setMode,
         });
@@ -173,6 +192,12 @@ function Bot() {
       stopShift,
       replacePart,
       updateVehicle,
+      updateSettings,
+      addBill,
+      updateBill,
+      removeBill,
+      payBill,
+      addPart,
       addFuelLog,
       setMode,
     ]

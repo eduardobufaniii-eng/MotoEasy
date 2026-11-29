@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Platform, Pressable, Share, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -12,7 +12,6 @@ import {
   Row,
   Screen,
   T,
-  Toggle,
 } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
@@ -21,12 +20,6 @@ import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
 import { PilotAvatar } from "@/components/PilotAvatar";
 import { AppIcon } from "@/components/AppIcon";
-import {
-  isFuelWatchEnabled,
-  simulateFuelPrompt,
-  startFuelWatch,
-  stopFuelWatch,
-} from "@/lib/fuelWatch";
 import { money } from "@/lib/format";
 import { testReminder } from "@/lib/reminders";
 
@@ -79,7 +72,7 @@ export default function Mais() {
   const { session, configured } = useAuth();
   const { c } = useTheme();
   const { show } = useToast();
-  const { confirm, notify } = useConfirm();
+  const { confirm } = useConfirm();
   const router = useRouter();
   const personal = state.settings.mode === "pessoal";
 
@@ -98,36 +91,6 @@ export default function Mais() {
         ),
       }))
     : PLANS;
-
-  const [fuelOn, setFuelOn] = useState(false);
-  const [fuelBusy, setFuelBusy] = useState(false);
-
-  useEffect(() => {
-    void isFuelWatchEnabled().then(setFuelOn);
-  }, []);
-
-  const toggleFuel = async (v: boolean) => {
-    if (v) {
-      setFuelBusy(true);
-      const r = await startFuelWatch();
-      setFuelBusy(false);
-      if (!r.ok) {
-        void notify({
-          title: "Não deu para ligar",
-          message: r.error ?? "Tente de novo.",
-          tone: "warning",
-          icon: "location-outline",
-        });
-        return;
-      }
-      setFuelOn(true);
-      show("Aviso de abastecimento ligado.");
-    } else {
-      await stopFuelWatch();
-      setFuelOn(false);
-      show("Aviso de abastecimento desligado.");
-    }
-  };
 
   const exportCsv = async () => {
     const header = "data;tipo;categoria;valor;observacao";
@@ -353,47 +316,6 @@ export default function Mais() {
 
       <Card style={{ marginTop: 12 }}>
         <Row>
-          <Label>Abastecimento automático</Label>
-          <Badge text="GPS" color={c.blue} />
-        </Row>
-        <Toggle
-          label="Perguntar se abasteceu"
-          desc="5 min parado a menos de 150 m de um posto → notificação"
-          value={fuelOn}
-          onChange={(v) => void toggleFuel(v)}
-          disabled={fuelBusy}
-        />
-        <T size={10} color={c.muted} style={{ lineHeight: 15 }}>
-          Você toca na notificação e fala o valor, os litros e o km. Funciona mesmo com o app
-          fechado.
-        </T>
-        <Row style={{ gap: 8, marginTop: 10, justifyContent: "flex-start" }}>
-          <Btn
-            title="Testar aviso"
-            icon="notifications-outline"
-            small
-            variant="ghost"
-            onPress={async () => {
-              if (Platform.OS === "web") {
-                show("Notificação só no celular.", "phone-portrait-outline");
-                return;
-              }
-              await simulateFuelPrompt("Posto Ipiranga");
-              show("Notificação enviada.");
-            }}
-          />
-          <Btn
-            title="Abrir lançamento"
-            icon="water-outline"
-            small
-            variant="ghost"
-            onPress={() => router.push("/abastecer")}
-          />
-        </Row>
-      </Card>
-
-      <Card style={{ marginTop: 12 }}>
-        <Row>
           <Label>Lembretes automáticos</Label>
           <Badge text="De graça" color={c.accent} />
         </Row>
@@ -571,13 +493,6 @@ export default function Mais() {
               total
             </T>
           </View>
-          <Btn
-            title="Configurações"
-            icon="settings-outline"
-            small
-            variant="ghost"
-            onPress={() => router.push("/config")}
-          />
         </Row>
       </Card>
 

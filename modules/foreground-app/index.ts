@@ -12,6 +12,7 @@ type ForegroundAppNativeModule = {
   hasUsageAccess(): boolean;
   openUsageAccessSettings(): boolean;
   getForegroundApp(): ForegroundAppInfo | null;
+  getRecentApps?(): ForegroundAppInfo[];
 };
 
 let native: ForegroundAppNativeModule | null = null;
@@ -50,5 +51,17 @@ export function getForegroundApp(): ForegroundAppInfo | null {
     return info;
   } catch {
     return null;
+  }
+}
+
+/** Vários apps recentes, do mais novo para o mais antigo. */
+export function getRecentApps(): ForegroundAppInfo[] {
+  if (!isForegroundAppSupported) return [];
+  try {
+    const list = native!.getRecentApps?.();
+    if (!Array.isArray(list)) return [];
+    return list.filter((x) => x && x.packageName);
+  } catch {
+    return [];
   }
 }

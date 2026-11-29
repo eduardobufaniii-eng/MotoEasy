@@ -88,8 +88,6 @@ export type Settings = {
   smartGoal: boolean;
   /** esconde valores na tela inicial e nos relatórios */
   safeMode: boolean;
-  /** barra de ações rápidas no painel */
-  quickActions: boolean;
   /** dicas do Piloto no painel */
   pilotTips: boolean;
 };
@@ -280,7 +278,6 @@ export const DEFAULT_SETTINGS: Settings = {
   workDays: 6,
   smartGoal: true,
   safeMode: false,
-  quickActions: true,
   pilotTips: true,
 };
 

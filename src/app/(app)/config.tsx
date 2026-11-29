@@ -26,7 +26,6 @@ import { useConfirm } from "@/components/Confirm";
 import { PermissionsCard } from "@/components/PermissionsCard";
 import { AppIcon } from "@/components/AppIcon";
 import { testReminder } from "@/lib/reminders";
-import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 import { backupFileName, backupSummary } from "@/lib/backup";
 import { readLocalSnapshot } from "@/lib/db";
 
@@ -135,14 +134,8 @@ export default function Config() {
 
   const mode = state.settings.mode ?? "entregador";
   const [panel, setPanel] = useState<Panel>(null);
-  const [tripOn, setTripOn] = useState(false);
-  const [tripBusy, setTripBusy] = useState(false);
   const [localReady, setLocalReady] = useState(false);
   const [localBusy, setLocalBusy] = useState(false);
-
-  useEffect(() => {
-    void isTripWatchEnabled().then(setTripOn);
-  }, []);
 
   useEffect(() => {
     if (syncState === "off" || !configured) return;
@@ -241,36 +234,6 @@ export default function Config() {
     }
   };
 
-  const toggleTrip = async (v: boolean) => {
-    if (Platform.OS === "web") {
-      show("O GPS automático roda só no celular.", "phone-portrait-outline");
-      return;
-    }
-    setTripBusy(true);
-    if (v) {
-      const r = await startTripWatch();
-      setTripBusy(false);
-      if (!r.ok) {
-        void notify({
-          title: "Não deu para ligar",
-          message: r.error ?? "Tente de novo.",
-          tone: "warning",
-          icon: "location-outline",
-        });
-        return;
-      }
-      setTripOn(true);
-      updateSettings({ tripTracking: true });
-      show("Km automático ligado.");
-    } else {
-      await stopTripWatch();
-      setTripBusy(false);
-      setTripOn(false);
-      updateSettings({ tripTracking: false });
-      show("Km automático desligado.");
-    }
-  };
-
   const changeMode = async (next: ProfileMode) => {
     if (next === mode) return;
     const label = next === "entregador" ? "entregador" : "só cuido da moto";
@@ -338,14 +301,9 @@ export default function Config() {
 
   const prefsOn =
     (state.settings.safeMode === true ? 1 : 0) +
-    (state.settings.quickActions !== false ? 1 : 0) +
     (state.settings.pilotTips !== false ? 1 : 0);
 
-  const voiceLabel = state.settings.wakeWord
-    ? "Fala aí ligado"
-    : tripOn
-      ? "Km automático"
-      : "Desligado";
+  const voiceLabel = state.settings.wakeWord ? "Fala aí ligado" : "Desligado";
 
   return (
     <Screen>
@@ -462,8 +420,8 @@ export default function Config() {
           <MenuRow
             icon="options-outline"
             title="Do seu jeito"
-            desc="Modo segurança, atalhos e dicas"
-            value={`${prefsOn} de 3 ligados`}
+            desc="Modo segurança e dicas do Piloto"
+            value={`${prefsOn} de 2 ligados`}
             onPress={() => setPanel("prefs")}
           />
         </View>
@@ -611,23 +569,8 @@ export default function Config() {
       </Sheet>
 
       <Sheet visible={panel === "voice"} onClose={close} title="Voz e km automático" subtitle="Mãos livres e GPS">
-        <Row>
-          <Label>Km automático</Label>
-          <Badge text={tripOn ? "Ligado" : "Desligado"} color={tripOn ? c.accent : c.muted} />
-        </Row>
-        <Toggle
-          label="Detectar viagens pelo GPS"
-          desc="Conta seus km sem depender do Waze ou do Maps"
-          value={tripOn}
-          onChange={(v) => void toggleTrip(v)}
-          disabled={tripBusy}
-        />
-        <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
-          O app percebe quando você anda, fecha a viagem quando para e pergunta se foi de moto. Só
-          soma no odômetro depois da sua confirmação — ou de 24h, para não perder o km.
-        </T>
         <Btn
-          title="Ver viagens e confirmar km"
+          title="Abrir viagens e km automático"
           icon="navigate-outline"
           small
           variant="soft"
@@ -635,8 +578,10 @@ export default function Config() {
             close();
             router.push("/viagens");
           }}
-          style={{ marginTop: 10 }}
         />
+        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
+          O km automático, o rastreamento e a confirmação das viagens ficam na tela Viagens.
+        </T>
 
         <Divider style={{ marginVertical: 14 }} />
 
@@ -685,13 +630,6 @@ export default function Config() {
             updateSettings({ safeMode: v });
             show(v ? "Valores escondidos. Toque no olho para ver." : "Valores visíveis.");
           }}
-        />
-        <Divider style={{ marginVertical: 4 }} />
-        <Toggle
-          label="Atalho rápido no painel"
-          desc="Ganhei, gastei e turno em um toque, sem procurar menu."
-          value={state.settings.quickActions !== false}
-          onChange={(v) => updateSettings({ quickActions: v })}
         />
         <Divider style={{ marginVertical: 4 }} />
         <Toggle
@@ -753,42 +691,20 @@ export default function Config() {
           style={{ marginTop: 10 }}
         />
         <Row style={{ gap: 8, marginTop: 8 }}>
-          <Btn
-            title="Relatório"
-            icon="stats-chart-outline"
-            small
-            variant="ghost"
-            onPress={() => {
-              close();
-              router.push("/relatorio");
-            }}
-            style={{ flex: 1 }}
-          />
-          <Btn
-            title="E se...?"
-            icon="flask-outline"
-            small
-            variant="ghost"
-            onPress={() => {
-              close();
-              router.push("/simulador");
-            }}
-            style={{ flex: 1 }}
-          />
+          {Platform.OS !== "web" ? (
+            <Btn
+              title="Testar notificação"
+              icon="notifications-outline"
+              small
+              variant="ghost"
+              onPress={async () => {
+                const ok = await testReminder();
+                show(ok ? "Notificação enviada." : "Libere as notificações do app.", "notifications-outline");
+              }}
+              style={{ flex: 1 }}
+            />
+          ) : null}
         </Row>
-        {Platform.OS !== "web" ? (
-          <Btn
-            title="Testar notificação"
-            icon="notifications-outline"
-            small
-            variant="ghost"
-            onPress={async () => {
-              const ok = await testReminder();
-              show(ok ? "Notificação enviada." : "Libere as notificações do app.", "notifications-outline");
-            }}
-            style={{ marginTop: 8 }}
-          />
-        ) : null}
       </Sheet>
     </Screen>
   );

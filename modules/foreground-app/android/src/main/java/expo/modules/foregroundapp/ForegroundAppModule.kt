@@ -37,6 +37,10 @@ class ForegroundAppModule : Module() {
     Function("getForegroundApp") {
       lastForegroundApp()
     }
+
+    Function("getRecentApps") {
+      recentApps()
+    }
   }
 
   private fun hasUsageAccess(): Boolean {
@@ -55,7 +59,19 @@ class ForegroundAppModule : Module() {
         context.packageName
       )
     }
-    return mode == AppOpsManager.MODE_ALLOWED
+    if (mode == AppOpsManager.MODE_ALLOWED) return true
+
+    // Alguns fabricantes devolvem MODE_DEFAULT mesmo com o acesso liberado.
+    // Nesse caso, tenta consultar de verdade: se vier evento, está liberado.
+    return try {
+      val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+        ?: return false
+      val now = System.currentTimeMillis()
+      val events = usm.queryEvents(now - 60 * 60 * 1000L, now) ?: return false
+      events.hasNextEvent()
+    } catch (_: Exception) {
+      false
+    }
   }
 
   private fun lastForegroundApp(): Map<String, Any>? {
@@ -98,5 +114,53 @@ class ForegroundAppModule : Module() {
       "label" to label,
       "since" to ts.toDouble()
     )
+  }
+
+  /**
+   * Últimos apps que vieram para a frente, sem repetir. A tela inicial e o
+   * seletor de apps também entram aqui; o JavaScript escolhe o app de entrega
+   * mais recente, então voltar pra casa não apaga o iFood que estava aberto.
+   */
+  private fun recentApps(): List<Map<String, Any>> {
+    if (!hasUsageAccess()) return emptyList()
+
+    val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+      ?: return emptyList()
+    val end = System.currentTimeMillis()
+    val begin = end - 4 * 60 * 60 * 1000L
+    val events = usm.queryEvents(begin, end) ?: return emptyList()
+
+    val latest = LinkedHashMap<String, Long>()
+    val event = UsageEvents.Event()
+
+    while (events.hasNextEvent()) {
+      events.getNextEvent(event)
+      val type = event.eventType
+      val resumed = type == UsageEvents.Event.MOVE_TO_FOREGROUND ||
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && type == UsageEvents.Event.ACTIVITY_RESUMED)
+      if (!resumed) continue
+
+      val name = event.packageName ?: continue
+      if (name == context.packageName) continue
+      if (name == "com.android.systemui") continue
+      latest[name] = event.timeStamp
+    }
+
+    return latest.entries
+      .sortedByDescending { it.value }
+      .take(25)
+      .map { (pkg, ts) ->
+        val label = try {
+          val pm = context.packageManager
+          pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Exception) {
+          pkg
+        }
+        mapOf(
+          "packageName" to pkg,
+          "label" to label,
+          "since" to ts.toDouble()
+        )
+      }
   }
 }

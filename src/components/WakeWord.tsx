@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Animated, AppState, View } from "react-native";
+import { Animated, AppState, Platform, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { useStore } from "@/lib/store";
 import { isMicBusy, onMicBusy, speechModule } from "@/lib/useSpeech";
 import { pickBestTranscript } from "@/lib/speechFix";
@@ -13,6 +14,13 @@ import type { WakePhrase } from "@/lib/types";
 
 /** depois de chamar pelo nome, 2,5s de silêncio executam o comando */
 const SILENCE_MS = 2500;
+/** quanto tempo o aviso “te escutando” fica na tela antes de ouvir o nome */
+const HINT_MS = 1600;
+
+const tap = (style: Haptics.ImpactFeedbackStyle) => {
+  if (Platform.OS === "web") return;
+  Haptics.impactAsync(style).catch(() => {});
+};
 
 const clean = (s: string) =>
   s
@@ -90,81 +98,104 @@ function wakeEnd(text: string, phrase: WakePhrase) {
   return end;
 }
 
-/** Cartão pequeno que mostra, ao vivo, o que o microfone está entendendo. */
-function ListeningPill({ text }: { text: string }) {
+/** Cartão que mostra, ao vivo, o que o microfone está entendendo. */
+function ListeningPill({ text, hint }: { text: string; hint: boolean }) {
   const { c } = useTheme();
   const [pulse] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 650, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 650, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 520, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 520, useNativeDriver: true }),
       ])
     );
     loop.start();
     return () => loop.stop();
   }, [pulse]);
 
-  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
-  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] });
+  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] });
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] });
 
   return (
     <View
       pointerEvents="none"
-      style={{ position: "absolute", left: 14, right: 14, bottom: 96, zIndex: 50 }}
+      style={{ position: "absolute", left: 12, right: 12, bottom: 92, zIndex: 50 }}
     >
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 11,
+          gap: 12,
           backgroundColor: c.panel,
           borderWidth: 1,
-          borderColor: c.accent + "66",
-          borderRadius: 18,
-          paddingVertical: 11,
-          paddingHorizontal: 13,
-          elevation: 8,
+          borderColor: c.accent + (hint ? "44" : "99"),
+          borderRadius: 20,
+          paddingVertical: 13,
+          paddingHorizontal: 14,
+          elevation: 10,
           shadowColor: "#000",
-          shadowOpacity: 0.35,
-          shadowRadius: 14,
-          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.4,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: 7 },
         }}
       >
         <Animated.View
           style={{
-            width: 38,
-            height: 38,
-            borderRadius: 19,
-            backgroundColor: c.accent,
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            backgroundColor: hint ? c.panel2 : c.accent,
+            borderWidth: hint ? 1 : 0,
+            borderColor: c.accent + "66",
             alignItems: "center",
             justifyContent: "center",
             transform: [{ scale }],
-            opacity,
+            opacity: hint ? 0.9 : opacity,
           }}
         >
-          <Ionicons name="mic" size={19} color="#06130B" />
+          <Ionicons name="mic" size={21} color={hint ? c.accent : "#06130B"} />
         </Animated.View>
+
         <View style={{ flex: 1 }}>
-          <T size={12} weight="semi" color={c.accent}>
-            Estou ouvindo…
+          <T size={12.5} weight="semi" color={c.accent}>
+            {hint ? "Te escutando…" : "Estou ouvindo…"}
           </T>
           <T
-            size={11.5}
+            size={12}
             color={text ? c.text : c.muted}
             numberOfLines={2}
-            style={{ marginTop: 2, lineHeight: 16 }}
+            style={{ marginTop: 2, lineHeight: 17 }}
           >
-            {text || "Pode falar o comando."}
+            {text || (hint ? "Chama “Fala aí, chefe”." : "Pode falar o comando.")}
           </T>
+          {!hint ? (
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 3, marginTop: 7 }}>
+              {[7, 12, 9, 15, 8, 13, 6].map((h, i) => (
+                <Animated.View
+                  key={i}
+                  style={{
+                    width: 3,
+                    height: h,
+                    borderRadius: 2,
+                    backgroundColor: c.accent,
+                    opacity: pulse.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.35 + (i % 3) * 0.12, 0.95 - (i % 2) * 0.2],
+                    }),
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
         </View>
+
         <T
           size={9.5}
           color={c.muted2}
-          style={{ maxWidth: 76, textAlign: "right", lineHeight: 13 }}
+          style={{ maxWidth: 74, textAlign: "right", lineHeight: 13 }}
         >
-          Pare de falar que eu envio
+          {hint ? "Aguardo o nome" : "Pare de falar que eu envio"}
         </T>
       </View>
     </View>
@@ -202,12 +233,14 @@ export function WakeWord() {
   const stopIntentRef = useRef(false);
   const failRef = useRef(0);
   const armedRef = useRef(false);
+  const hintRef = useRef(false);
   const commandRef = useRef("");
   const baseRef = useRef("");
   const finalRef = useRef("");
   const interimRef = useRef("");
   const lastTextRef = useRef("");
   const silenceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restartRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startRef = useRef<() => void>(() => {});
   const aliveRef = useRef(true);
@@ -249,8 +282,16 @@ export function WakeWord() {
     }
   }, []);
 
+  const clearHint = useCallback(() => {
+    if (hintTimerRef.current) {
+      clearTimeout(hintTimerRef.current);
+      hintTimerRef.current = null;
+    }
+  }, []);
+
   const resetArmed = useCallback(() => {
     armedRef.current = false;
+    hintRef.current = false;
     commandRef.current = "";
     baseRef.current = "";
     finalRef.current = "";
@@ -258,7 +299,8 @@ export function WakeWord() {
     lastTextRef.current = "";
     setListening(false);
     clearSilence();
-  }, [clearSilence]);
+    clearHint();
+  }, [clearSilence, clearHint]);
 
   const execute = useCallback(() => {
     clearSilence();
@@ -268,6 +310,7 @@ export function WakeWord() {
     if (!cmd) return;
     // para o microfone antes de abrir o chat, pra não disputar o áudio
     stop();
+    tap(Haptics.ImpactFeedbackStyle.Light);
     show("Anotado", "flash");
     router.push({ pathname: "/bot", params: { q: cmd } });
   }, [clearSilence, resetArmed, router, show, stop]);
@@ -297,10 +340,38 @@ export function WakeWord() {
             }
           }
         }
-        if (end < 0) return;
+        if (end < 0) {
+          // feedback instantâneo: o reconhecedor já entendeu o começo da chamada
+          const words = t.split(" ");
+          const maybe = hintRef.current
+            ? words.length <= 4
+            : words.length <= 3 && GREETINGS.includes(words[0]);
+          if (maybe) {
+            if (!hintRef.current) {
+              hintRef.current = true;
+              tap(Haptics.ImpactFeedbackStyle.Light);
+            }
+            setListening(false, t, true);
+            clearHint();
+            hintTimerRef.current = setTimeout(() => {
+              if (hintRef.current && !armedRef.current) {
+                hintRef.current = false;
+                setListening(false);
+              }
+            }, HINT_MS);
+          } else if (hintRef.current) {
+            hintRef.current = false;
+            clearHint();
+            setListening(false);
+          }
+          return;
+        }
+        hintRef.current = false;
+        clearHint();
         armedRef.current = true;
         baseRef.current = "";
         commandRef.current = t.slice(end).trim();
+        tap(Haptics.ImpactFeedbackStyle.Medium);
         show("Estou ouvindo…", "mic-outline");
       } else {
         const end = wakeEnd(t, phraseRef.current);
@@ -316,7 +387,7 @@ export function WakeWord() {
         scheduleSilence();
       }
     },
-    [scheduleSilence, show]
+    [scheduleSilence, show, clearHint]
   );
 
   const start = useCallback(async () => {
@@ -429,7 +500,8 @@ export function WakeWord() {
     clearRestart();
     if (!aliveRef.current || !enabledRef.current || pausedRef.current || blockedRef.current) return;
     if (stopIntentRef.current) return;
-    const delay = failRef.current === 0 ? 400 : Math.min(8000, 500 * 2 ** failRef.current);
+    // volta a escutar quase na hora; só espera mais se estiver falhando
+    const delay = failRef.current === 0 ? 60 : Math.min(6000, 400 * 2 ** failRef.current);
     restartRef.current = setTimeout(() => {
       if (!aliveRef.current || !enabledRef.current || pausedRef.current || blockedRef.current) return;
       finalRef.current = "";
@@ -526,9 +598,12 @@ export function WakeWord() {
   useEffect(() => {
     return () => {
       clearSilence();
+      clearHint();
       clearRestart();
     };
-  }, [clearSilence, clearRestart]);
+  }, [clearSilence, clearHint, clearRestart]);
 
-  return listening.armed ? <ListeningPill text={listening.text} /> : null;
+  return listening.armed || listening.hint ? (
+    <ListeningPill text={listening.text} hint={!listening.armed} />
+  ) : null;
 }

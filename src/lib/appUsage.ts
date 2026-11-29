@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 import {
   getForegroundApp,
+  getRecentApps,
   hasUsageAccess,
   isForegroundAppSupported,
   openUsageAccessSettings,
@@ -43,25 +44,51 @@ export function platformForApp(packageName: string, label = ""): string | null {
 /**
  * Lê o último app de entrega que esteve em primeiro plano.
  * Só funciona no Android e com o "Acesso ao uso" liberado.
+ *
+ * Olha os últimos apps, não só o último: quem volta pra casa (tela inicial)
+ * antes de abrir o No Corre continua com o iFood sendo reconhecido.
  */
 export function readDeliveryApp(): DetectedApp | null {
   if (!isForegroundAppSupported || !hasUsageAccess()) return null;
-  const info = getForegroundApp();
-  if (!info) return null;
 
-  const platform = platformForApp(info.packageName, info.label);
-  if (!platform) return null;
+  const recent = getRecentApps();
+  const candidates = recent.length > 0 ? recent : [getForegroundApp()].filter(Boolean);
 
-  const minutesAgo = Math.max(0, Math.round((Date.now() - info.since) / 60000));
-  if (minutesAgo > FRESH_MINUTES) return null;
+  for (const info of candidates) {
+    if (!info) continue;
+    const platform = platformForApp(info.packageName, info.label);
+    if (!platform) continue;
 
-  return {
-    platform,
-    label: info.label,
-    packageName: info.packageName,
-    since: info.since,
-    minutesAgo,
-  };
+    const minutesAgo = Math.max(0, Math.round((Date.now() - info.since) / 60000));
+    if (minutesAgo > FRESH_MINUTES) continue;
+
+    return {
+      platform,
+      label: info.label,
+      packageName: info.packageName,
+      since: info.since,
+      minutesAgo,
+    };
+  }
+  return null;
+}
+
+export type RecentApp = {
+  label: string;
+  packageName: string;
+  minutesAgo: number;
+};
+
+/** Apps recentes (para diagnóstico na tela de turnos). */
+export function readRecentApps(): RecentApp[] {
+  if (!isForegroundAppSupported || !hasUsageAccess()) return [];
+  return getRecentApps()
+    .slice(0, 8)
+    .map((info) => ({
+      label: info.label,
+      packageName: info.packageName,
+      minutesAgo: Math.max(0, Math.round((Date.now() - info.since) / 60000)),
+    }));
 }
 
 export function usageAccessGranted(): boolean {
@@ -75,9 +102,12 @@ export function askUsageAccess(): boolean {
 export function useForegroundApp(enabled = true) {
   const [app, setApp] = useState<DetectedApp | null>(null);
   const [access, setAccess] = useState(() => usageAccessGranted());
+  const [recent, setRecent] = useState<RecentApp[]>([]);
 
   const refresh = useCallback(() => {
-    setAccess(usageAccessGranted());
+    const ok = usageAccessGranted();
+    setAccess(ok);
+    setRecent(ok ? readRecentApps() : []);
     setApp(enabled ? readDeliveryApp() : null);
   }, [enabled]);
 
@@ -97,6 +127,7 @@ export function useForegroundApp(enabled = true) {
   return {
     app: enabled ? app : null,
     access,
+    recent,
     refresh,
     supported: isForegroundAppSupported,
   };

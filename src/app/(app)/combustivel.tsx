@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { Platform, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -25,6 +25,12 @@ import { useTheme } from "@/lib/theme";
 import { useConfirm } from "@/components/Confirm";
 import { useToast } from "@/components/Toast";
 import { effectiveCostPerKm, effectiveKmL, fuelStats } from "@/lib/fuel";
+import {
+  isFuelWatchEnabled,
+  simulateFuelPrompt,
+  startFuelWatch,
+  stopFuelWatch,
+} from "@/lib/fuelWatch";
 import { money, num, parseAmount } from "@/lib/format";
 import type { FuelLog } from "@/lib/types";
 
@@ -34,7 +40,7 @@ const dateLabel = (ts: string) =>
 export default function Combustivel() {
   const router = useRouter();
   const { c } = useTheme();
-  const { confirm } = useConfirm();
+  const { confirm, notify } = useConfirm();
   const { show } = useToast();
   const { vehicle, state, removeFuelLog, updateFuelLog } = useStore();
 
@@ -44,6 +50,35 @@ export default function Combustivel() {
   const [eOdo, setEOdo] = useState("");
   const [eFull, setEFull] = useState(true);
   const [eFuel, setEFuel] = useState<"gas" | "alc">("gas");
+  const [fuelOn, setFuelOn] = useState(false);
+  const [fuelBusy, setFuelBusy] = useState(false);
+
+  useEffect(() => {
+    void isFuelWatchEnabled().then(setFuelOn);
+  }, []);
+
+  const toggleFuel = async (v: boolean) => {
+    if (v) {
+      setFuelBusy(true);
+      const r = await startFuelWatch();
+      setFuelBusy(false);
+      if (!r.ok) {
+        void notify({
+          title: "Não deu para ligar",
+          message: r.error ?? "Tente de novo.",
+          tone: "warning",
+          icon: "location-outline",
+        });
+        return;
+      }
+      setFuelOn(true);
+      show("Aviso de abastecimento ligado.");
+    } else {
+      await stopFuelWatch();
+      setFuelOn(false);
+      show("Aviso de abastecimento desligado.");
+    }
+  };
 
   const gas = useMemo(() => fuelStats(state.fuelLogs, "gas"), [state.fuelLogs]);
   const alc = useMemo(() => fuelStats(state.fuelLogs, "alc"), [state.fuelLogs]);
@@ -174,6 +209,37 @@ export default function Combustivel() {
         <Stat k="Custo por km" v={costKm > 0 ? money(costKm) : "—"} tone="green" />
         <Stat k="Preço médio" v={all.pricePerLiter > 0 ? money(all.pricePerLiter) + "/L" : "—"} />
       </Row>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row>
+          <Label>Abastecimento automático</Label>
+          <Badge text={fuelOn ? "Ligado" : "Desligado"} color={fuelOn ? c.accent : c.muted} />
+        </Row>
+        <Toggle
+          label="Perguntar se abasteceu"
+          desc="5 min parado a menos de 150 m de um posto → notificação"
+          value={fuelOn}
+          onChange={(v) => void toggleFuel(v)}
+          disabled={fuelBusy}
+        />
+        <T size={10} color={c.muted} style={{ lineHeight: 15 }}>
+          Você toca na notificação e fala o valor, os litros e o km. Funciona mesmo com o app
+          fechado.
+        </T>
+        {Platform.OS !== "web" ? (
+          <Btn
+            title="Testar aviso"
+            icon="notifications-outline"
+            small
+            variant="ghost"
+            onPress={async () => {
+              await simulateFuelPrompt("Posto Ipiranga");
+              show("Notificação enviada.");
+            }}
+            style={{ marginTop: 10, alignSelf: "flex-start" }}
+          />
+        ) : null}
+      </Card>
 
       {vehicle.fuelType === "flex" && gas.samples > 0 && alc.samples > 0 ? (
         <Card style={{ marginTop: 12 }}>

@@ -236,15 +236,6 @@ export default function Viagens() {
           de moto. Só entra no odômetro depois que você confirma — ou depois de 24h, para não perder
           o km.
         </T>
-        <Row style={{ gap: 8, marginTop: 10, justifyContent: "flex-start" }}>
-          <Btn
-            title="Ajustes"
-            icon="settings-outline"
-            small
-            variant="ghost"
-            onPress={() => router.push("/config")}
-          />
-        </Row>
         <T size={10} color={c.muted2} style={{ marginTop: 8, lineHeight: 15 }}>
           Precisão típica do GPS: 3% a 8% em cidade. Túnel, garagem e prédio alto podem falhar. Por
           isso a confirmação existe.

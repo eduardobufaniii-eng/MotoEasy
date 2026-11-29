@@ -492,13 +492,6 @@ export default function BoasVindas() {
               badgeColor={c.muted}
             />
             <Toggle
-              label="Atalho rápido no painel"
-              desc="Ganhei, gastei e turno em um toque, sem procurar menu."
-              value={state.settings.quickActions !== false}
-              onChange={(v) => updateSettings({ quickActions: v })}
-              badge="Recomendado"
-            />
-            <Toggle
               label="Dicas do Piloto"
               desc="Recados curtos sobre meta, óleo, documentos e reserva."
               value={state.settings.pilotTips !== false}

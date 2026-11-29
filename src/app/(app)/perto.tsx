@@ -1,29 +1,21 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Platform, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import {
   Badge,
   Btn,
   Card,
-  Chip,
   Divider,
-  Field,
   Label,
   PageHeader,
   Row,
   Screen,
   T,
-  Toggle,
 } from "@/components/ui";
-import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/components/Toast";
-import { useConfirm } from "@/components/Confirm";
-import { num, parseAmount } from "@/lib/format";
 import { nearbyFuelStations, type FuelStation } from "@/lib/geo";
-import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 
 type Place = {
   key: string;
@@ -98,50 +90,11 @@ const wazeUrl = (query: string, coords?: { lat: number; lon: number } | null) =>
 
 export default function Perto() {
   const { c } = useTheme();
-  const router = useRouter();
-  const { vehicle, updateVehicle } = useStore();
   const { show } = useToast();
-  const { notify } = useConfirm();
 
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "denied" | "error">("idle");
   const [stations, setStations] = useState<FuelStation[]>([]);
-  const [distance, setDistance] = useState("");
-  const [bike, setBike] = useState(true);
-  const [tripOn, setTripOn] = useState(false);
-  const [tripBusy, setTripBusy] = useState(false);
-
-  useEffect(() => {
-    void isTripWatchEnabled().then(setTripOn);
-  }, []);
-
-  const toggleTrip = async (v: boolean) => {
-    if (Platform.OS === "web") {
-      show("O GPS automático roda só no celular.", "phone-portrait-outline");
-      return;
-    }
-    setTripBusy(true);
-    if (v) {
-      const r = await startTripWatch();
-      setTripBusy(false);
-      if (!r.ok) {
-        void notify({
-          title: "Não deu para ligar",
-          message: r.error ?? "Tente de novo.",
-          tone: "warning",
-          icon: "location-outline",
-        });
-        return;
-      }
-      setTripOn(true);
-      show("Rastreamento de km ligado.");
-    } else {
-      await stopTripWatch();
-      setTripBusy(false);
-      setTripOn(false);
-      show("Rastreamento desligado.");
-    }
-  };
 
   const locate = useCallback(async () => {
     setStatus("loading");
@@ -183,32 +136,6 @@ export default function Perto() {
     }
   };
 
-  const applyDistance = () => {
-    const km = parseAmount(distance);
-    if (!Number.isFinite(km) || km <= 0) {
-      show("Diga quantos km você rodou.", "alert-circle");
-      return;
-    }
-    if (!bike) {
-      show("Então não mexo no odômetro da moto.", "information-circle-outline");
-      setDistance("");
-      return;
-    }
-    updateVehicle({ km: Math.round(vehicle.km + km) });
-    show(`Odômetro atualizado: ${num(Math.round(vehicle.km + km))} km.`);
-    setDistance("");
-  };
-
-  const confirmOtherVehicle = () => {
-    if (bike) return;
-    void notify({
-      title: "Rodou com outro veículo?",
-      message:
-        "Aí eu não somo esses km no odômetro da moto, para não estragar sua média de combustível.",
-      icon: "car-outline",
-    });
-  };
-
   return (
     <Screen>
       <PageHeader title="Perto de mim" subtitle="Borracharia, oficina, posto e peças" />
@@ -243,32 +170,6 @@ export default function Perto() {
         <T size={10} color={c.muted} style={{ marginTop: 9, lineHeight: 15 }}>
           Os mapas mostram as opções mais próximas. O app não cobra nada e não fica rastreando você.
         </T>
-      </Card>
-
-      <Card style={{ marginTop: 12 }}>
-        <Row>
-          <Label>Km automático</Label>
-          <Badge text={tripOn ? "Ligado" : "Desligado"} color={tripOn ? c.accent : c.muted} />
-        </Row>
-        <Toggle
-          label="Contar viagens sozinho"
-          desc="O GPS do celular detecta quando você anda e para"
-          value={tripOn}
-          onChange={(v) => void toggleTrip(v)}
-          disabled={tripBusy}
-        />
-        <T size={10} color={c.muted} style={{ lineHeight: 15 }}>
-          Nada de Waze ou Maps: o app usa o GPS do próprio celular. Quando você para, ele pergunta
-          se a viagem foi de moto antes de somar no odômetro.
-        </T>
-        <Btn
-          title="Ver viagens detectadas"
-          icon="navigate-outline"
-          small
-          variant="soft"
-          onPress={() => router.push("/viagens")}
-          style={{ marginTop: 10 }}
-        />
       </Card>
 
       <View style={{ marginTop: 16 }}>
@@ -359,37 +260,6 @@ export default function Perto() {
           </Card>
         </View>
       ) : null}
-
-      <Card style={{ marginTop: 18 }}>
-        <Row>
-          <Label>Odômetro com ajuda do GPS</Label>
-          <Badge text="Moto" color={c.accent} />
-        </Row>
-        <T size={11} color={c.muted} style={{ marginTop: 8, lineHeight: 17 }}>
-          Waze e Google Maps não emprestam o histórico de km para outros apps. Com o km automático
-          ligado, nem precisa colar nada: o app conta sozinho. Se quiser somar um trecho na mão,
-          coloque aqui.
-        </T>
-        <Row style={{ gap: 8, marginTop: 12 }}>
-          <Chip label="Foi de moto" active={bike} onPress={() => setBike(true)} small />
-          <Chip label="Outro veículo" active={!bike} onPress={() => { setBike(false); confirmOtherVehicle(); }} small />
-        </Row>
-        <Row style={{ gap: 8, marginTop: 12, alignItems: "flex-end" }}>
-          <View style={{ flex: 1 }}>
-            <Field
-              label="Rodei (km)"
-              value={distance}
-              onChangeText={setDistance}
-              keyboardType="number-pad"
-              placeholder="Ex.: 200"
-            />
-          </View>
-          <Btn title="Somar" icon="add" small onPress={applyDistance} />
-        </Row>
-        <T size={10} color={c.muted2} style={{ marginTop: 8 }}>
-          Odômetro atual: {num(vehicle.km)} km
-        </T>
-      </Card>
 
       <View style={{ marginTop: 18 }}>
         <Label>Também por perto</Label>
