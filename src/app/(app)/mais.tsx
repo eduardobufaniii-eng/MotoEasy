@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
+import { PilotAvatar } from "@/components/PilotAvatar";
 import {
   isFuelWatchEnabled,
   simulateFuelPrompt,
@@ -194,18 +195,7 @@ export default function Mais() {
           opacity: pressed ? 0.8 : 1,
         })}
       >
-        <View
-          style={{
-            width: 42,
-            height: 42,
-            borderRadius: 21,
-            backgroundColor: c.accent + "1C",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Ionicons name="chatbubbles" size={20} color={c.accent} />
-        </View>
+        <PilotAvatar size={42} />
         <View style={{ flex: 1 }}>
           <T size={13} weight="displayBold">
             Piloto no corre
@@ -588,7 +578,7 @@ export default function Mais() {
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.3.3
+          No Corre! v0.3.4
         </T>
         <T size={9.5} color={c.muted2}>
           Feito para quem roda — e para quem só cuida da moto

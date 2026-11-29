@@ -18,6 +18,7 @@ import { useTheme } from "@/lib/theme";
 import { useSpeech } from "@/lib/useSpeech";
 import { ask } from "@/lib/assistant";
 import { T } from "@/components/ui";
+import { PilotAvatar } from "@/components/PilotAvatar";
 
 type Tone = "ok" | "info" | "alert";
 
@@ -203,18 +204,7 @@ function Bot() {
           gap: 11,
         }}
       >
-        <View
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: 19,
-            backgroundColor: c.accent + "1C",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Ionicons name="flash" size={18} color={c.accent} />
-        </View>
+        <PilotAvatar size={38} />
         <View style={{ flex: 1 }}>
           <T size={15} weight="displayBold">
             Piloto

@@ -8,6 +8,7 @@ import { TxSheet } from "@/components/TxSheet";
 import { VoiceSheet } from "@/components/VoiceSheet";
 import { TxRow } from "@/components/TxRow";
 import { PartsCard } from "@/components/PartsCard";
+import { PilotAvatar } from "@/components/PilotAvatar";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { dayStats, monthStats } from "@/lib/stats";
@@ -249,18 +250,7 @@ export default function Painel() {
             opacity: pressed ? 0.8 : 1,
           })}
         >
-          <View
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 19,
-              backgroundColor: c.accent + "22",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Ionicons name="flash" size={18} color={c.accent} />
-          </View>
+          <PilotAvatar size={38} />
           <View style={{ flex: 1, paddingRight: 4 }}>
             <T size={13} weight="semi">
               Piloto
