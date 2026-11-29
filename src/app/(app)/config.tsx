@@ -28,8 +28,6 @@ import { AppIcon } from "@/components/AppIcon";
 import { testReminder } from "@/lib/reminders";
 import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 import { backupFileName, backupSummary } from "@/lib/backup";
-import { runSelfTests, type TestResult } from "@/lib/selfTest";
-import { clearErrors, readErrors, type ErrorEntry } from "@/lib/errors";
 import { readLocalSnapshot } from "@/lib/db";
 
 const MODES: { id: ProfileMode; title: string; desc: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -47,7 +45,7 @@ const MODES: { id: ProfileMode; title: string; desc: string; icon: keyof typeof 
   },
 ];
 
-type Panel = "mode" | "look" | "voice" | "prefs" | "perm" | "backup" | "tests" | "errors" | "help" | null;
+type Panel = "mode" | "look" | "voice" | "prefs" | "perm" | "backup" | "help" | null;
 
 function MenuRow({
   icon,
@@ -125,7 +123,6 @@ export default function Config() {
     updateSettings,
     syncState,
     lastSync,
-    syncWarning,
     syncNow,
     importLocal,
     setMode,
@@ -140,14 +137,11 @@ export default function Config() {
   const [panel, setPanel] = useState<Panel>(null);
   const [tripOn, setTripOn] = useState(false);
   const [tripBusy, setTripBusy] = useState(false);
-  const [tests, setTests] = useState<TestResult[] | null>(null);
-  const [errors, setErrors] = useState<ErrorEntry[]>([]);
   const [localReady, setLocalReady] = useState(false);
   const [localBusy, setLocalBusy] = useState(false);
 
   useEffect(() => {
     void isTripWatchEnabled().then(setTripOn);
-    void readErrors().then(setErrors);
   }, []);
 
   useEffect(() => {
@@ -162,7 +156,6 @@ export default function Config() {
   }, [syncState, configured]);
 
   const summary = backupSummary(state);
-  const failed = tests?.filter((t) => !t.pass).length ?? 0;
   const close = () => setPanel(null);
 
   const exportData = async () => {
@@ -238,7 +231,6 @@ export default function Config() {
         return;
       }
       show("Backup restaurado.");
-      void readErrors().then(setErrors);
     } catch {
       show("Não consegui ler esse arquivo.", "alert-circle");
     }
@@ -327,12 +319,6 @@ export default function Config() {
     show("Dados trazidos para a conta.");
   };
 
-  const syncWarningText = syncWarning
-    ? /user_data|schema cache|PGRST205/i.test(syncWarning)
-      ? "Falta ativar a sincronização completa no Supabase. Rode o script cloud-sync.sql no SQL Editor."
-      : `Alguns dados não subiram: ${syncWarning}`
-    : null;
-
   const syncLabel =
     syncState === "off"
       ? "Só neste celular"
@@ -389,12 +375,6 @@ export default function Config() {
             color={configured && syncState !== "off" ? c.accent : c.amber}
           />
         </Row>
-
-        {syncWarningText ? (
-          <T size={10} color={c.amber} style={{ marginTop: 8, lineHeight: 15 }}>
-            {syncWarningText}
-          </T>
-        ) : null}
 
         {syncState === "off" && configured ? (
           <T size={10} color={c.amber} style={{ marginTop: 8, lineHeight: 15 }}>
@@ -506,22 +486,6 @@ export default function Config() {
             title="Backup e restauração"
             desc={`Leve tudo para outro celular · ${summary.tx} lançamentos`}
             onPress={() => setPanel("backup")}
-          />
-          <MenuRow
-            icon="flask-outline"
-            title="Testes dos cálculos"
-            desc="Reserva, meta, custo por km e relatório"
-            badge={tests ? (failed === 0 ? "Tudo certo" : `${failed} falhou`) : "Não rodado"}
-            badgeColor={tests ? (failed === 0 ? c.accent : c.red) : c.muted}
-            onPress={() => setPanel("tests")}
-          />
-          <MenuRow
-            icon="warning-outline"
-            title="Registro de erros"
-            desc="O que quebrou fica guardado aqui"
-            badge={errors.length > 0 ? `${errors.length}` : "Limpo"}
-            badgeColor={errors.length > 0 ? c.amber : c.accent}
-            onPress={() => setPanel("errors")}
           />
         </View>
       </Card>
@@ -766,97 +730,6 @@ export default function Config() {
           {summary.docs === 1 ? "" : "s"} · {summary.services} serviço
           {summary.services === 1 ? "" : "s"}
         </T>
-      </Sheet>
-
-      <Sheet visible={panel === "tests"} onClose={close} title="Testes dos cálculos" subtitle="Confere as contas do app">
-        <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
-          Confere reserva, meta inteligente, custo por km, relatório, financiamento e backup.
-        </T>
-        <Btn
-          title="Rodar testes"
-          icon="flask-outline"
-          small
-          variant="soft"
-          onPress={() => {
-            const result = runSelfTests();
-            setTests(result);
-            const bad = result.filter((t) => !t.pass).length;
-            show(
-              bad === 0 ? "Todos os cálculos passaram." : `${bad} teste(s) falharam.`,
-              bad === 0 ? "checkmark-circle-outline" : "alert-circle-outline"
-            );
-          }}
-          style={{ marginTop: 10 }}
-        />
-        {tests?.map((t) => (
-          <Row key={t.name} style={{ marginTop: 8 }}>
-            <Row style={{ gap: 7, flex: 1, justifyContent: "flex-start" }}>
-              <Ionicons
-                name={t.pass ? "checkmark-circle" : "close-circle"}
-                size={14}
-                color={t.pass ? c.accent : c.red}
-              />
-              <T size={10.5} color={c.muted} style={{ flex: 1 }}>
-                {t.name}
-              </T>
-            </Row>
-            <T size={9.5} color={t.pass ? c.muted2 : c.red} numberOfLines={1} style={{ maxWidth: 140 }}>
-              {t.pass ? "ok" : t.detail}
-            </T>
-          </Row>
-        ))}
-      </Sheet>
-
-      <Sheet visible={panel === "errors"} onClose={close} title="Registro de erros" subtitle="Só neste aparelho">
-        <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
-          Se algo quebrar, o app guarda o recado aqui. Ajuda a achar o problema sem precisar
-          reproduzir na hora.
-        </T>
-        <View style={{ marginTop: 10 }}>
-          {errors.length === 0 ? (
-            <T size={12} color={c.muted} style={{ paddingVertical: 18 }}>
-              Nenhum erro registrado.
-            </T>
-          ) : (
-            errors.map((e) => (
-              <View
-                key={e.id}
-                style={{
-                  borderBottomWidth: 1,
-                  borderBottomColor: c.line,
-                  paddingVertical: 10,
-                  gap: 4,
-                }}
-              >
-                <Row>
-                  <T size={10.5} weight="semi">
-                    {new Date(e.at).toLocaleString("pt-BR")}
-                  </T>
-                  <Badge text={e.platform} color={c.muted} />
-                </Row>
-                <T size={11} color={c.red} style={{ lineHeight: 16 }}>
-                  {e.message}
-                </T>
-                <T size={9} color={c.muted2}>
-                  {e.where}
-                </T>
-              </View>
-            ))
-          )}
-        </View>
-        <Btn
-          title="Limpar registro"
-          icon="trash-outline"
-          small
-          variant="danger"
-          disabled={errors.length === 0}
-          onPress={async () => {
-            await clearErrors();
-            setErrors([]);
-            show("Registro de erros limpo.");
-          }}
-          style={{ marginTop: 12 }}
-        />
       </Sheet>
 
       <Sheet visible={panel === "help"} onClose={close} title="Ajuda" subtitle="Tutorial e atalhos">

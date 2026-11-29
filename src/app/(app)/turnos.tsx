@@ -382,8 +382,8 @@ export default function Turnos() {
             >
               <Ionicons name="information-circle-outline" size={14} color={c.muted} />
               <T size={10} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
-                A detecção de app na frente é real no Android, com a permissão “Acesso ao uso”. No
-                navegador ou no preview ela não roda — o resto da automação funciona igual.
+                A detecção de app na frente funciona no Android, com a permissão “Acesso ao uso”. No
+                navegador ela não roda — o resto da automação funciona igual.
               </T>
             </View>
           ) : null}

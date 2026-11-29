@@ -364,8 +364,8 @@ export default function Mais() {
           disabled={fuelBusy}
         />
         <T size={10} color={c.muted} style={{ lineHeight: 15 }}>
-          Você toca na notificação e fala o valor, os litros e o km. Funciona com o app fechado, mas
-          precisa do app instalado (não roda no preview).
+          Você toca na notificação e fala o valor, os litros e o km. Funciona mesmo com o app
+          fechado.
         </T>
         <Row style={{ gap: 8, marginTop: 10, justifyContent: "flex-start" }}>
           <Btn

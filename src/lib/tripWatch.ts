@@ -300,11 +300,3 @@ export async function stopTripWatch() {
   await stopLocationTaskIfIdle();
 }
 
-/** cria uma viagem de teste e manda a notificação (pra ver o fluxo no celular) */
-export async function simulateTrip(km = 7.4, minutes = 22): Promise<Trip> {
-  initTripWatch();
-  const trip = buildTrip(km, minutes, "gps");
-  await upsertPendingTrip(trip);
-  await notifyTrip(trip);
-  return trip;
-}

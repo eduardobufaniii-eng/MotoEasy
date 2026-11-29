@@ -28,7 +28,6 @@ import { ConfirmProvider } from "@/components/Confirm";
 import { initFuelWatch } from "@/lib/fuelWatch";
 import { initTripWatch } from "@/lib/tripWatch";
 import { StoreProvider, useStore } from "@/lib/store";
-import { captureError, installErrorHandlers } from "@/lib/errors";
 
 // Mantém a splash nativa até o app estar pronto — evita o flash branco na abertura
 if (Platform.OS !== "web") {
@@ -52,10 +51,6 @@ function AuthGate() {
 }
 
 function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
-  React.useEffect(() => {
-    void captureError(error, "tela");
-  }, [error]);
-
   const voltar = () => {
     try {
       if (router.canGoBack()) router.back();
@@ -122,17 +117,7 @@ function FuelNotifier() {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS === "web") {
-      // No preview web não existe notificação nativa; gatilho só para testar o fluxo
-      if (__DEV__) {
-        (globalThis as any).__simulateFuelNotification = (station = "Posto Ipiranga") => {
-          setPending({ key: `dev-${Date.now()}`, data: { kind: "fuel", station }, action: "" });
-        };
-      }
-      return () => {
-        if (__DEV__) delete (globalThis as any).__simulateFuelNotification;
-      };
-    }
+    if (Platform.OS === "web") return;
 
     void Notifications.getLastNotificationResponseAsync()
       .then((res) => queue(res))
@@ -214,7 +199,6 @@ function Root() {
   const { loading, session } = useAuth();
 
   useEffect(() => {
-    installErrorHandlers();
     initFuelWatch();
     initTripWatch();
   }, []);

@@ -26,7 +26,6 @@ import { keyOf, money, num, parseAmount, timeLabel } from "@/lib/format";
 import type { Trip } from "@/lib/types";
 import {
   isTripWatchEnabled,
-  simulateTrip,
   startTripWatch,
   stopTripWatch,
 } from "@/lib/tripWatch";
@@ -42,7 +41,7 @@ export default function Viagens() {
   const { c } = useTheme();
   const { show } = useToast();
   const { confirm, notify } = useConfirm();
-  const { state, vehicle, confirmTrip, updateTrip, removeTrip, syncTrips } = useStore();
+  const { state, vehicle, confirmTrip, updateTrip, removeTrip } = useStore();
   const params = useLocalSearchParams<{ id?: string; acao?: string }>();
 
   const [on, setOn] = useState(false);
@@ -100,14 +99,6 @@ export default function Viagens() {
       setOn(false);
       show("Rastreamento desligado.");
     }
-  };
-
-  const test = async () => {
-    setBusy(true);
-    await simulateTrip(7.4, 22);
-    await syncTrips();
-    setBusy(false);
-    show("Viagem de teste criada.", "navigate-outline");
   };
 
   const trips = useMemo(
@@ -246,14 +237,6 @@ export default function Viagens() {
           o km.
         </T>
         <Row style={{ gap: 8, marginTop: 10, justifyContent: "flex-start" }}>
-          <Btn
-            title="Testar viagem"
-            icon="play-outline"
-            small
-            variant="soft"
-            loading={busy}
-            onPress={() => void test()}
-          />
           <Btn
             title="Ajustes"
             icon="settings-outline"

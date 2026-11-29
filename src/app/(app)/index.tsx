@@ -591,7 +591,7 @@ export default function Painel() {
               : syncState === "syncing"
                 ? "Salvando na nuvem..."
                 : syncWarning
-                  ? "Salvo aqui, mas falta ativar a nuvem completa. Toque para ver."
+                  ? "Salvo neste celular. Toque para ver a conta."
                   : lastSync
                     ? `Salvo na nuvem às ${new Date(lastSync).toLocaleTimeString("pt-BR", {
                         hour: "2-digit",
