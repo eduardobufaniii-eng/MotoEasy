@@ -62,7 +62,7 @@ export async function ensureLocationTask() {
     activityType: Location.ActivityType.AutomotiveNavigation,
     foregroundService: {
       notificationTitle: "No Corre! contando seus km",
-      notificationBody: "detectando viagens de moto em segundo plano",
+      notificationBody: "Detectando viagens de moto em segundo plano",
       notificationColor: "#3DFF8B",
     },
   });

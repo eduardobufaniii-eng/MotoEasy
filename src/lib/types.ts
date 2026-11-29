@@ -100,6 +100,8 @@ export type FuelLog = {
   full: boolean;
   fuel: "gas" | "alc";
   note?: string | null;
+  /** lançamento de gasto criado junto com o abastecimento */
+  txId?: string | null;
   updatedAt?: string;
 };
 

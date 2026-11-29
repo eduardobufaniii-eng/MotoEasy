@@ -21,9 +21,9 @@ export default function Criar() {
 
   const submit = async () => {
     setError(null);
-    if (!email.trim()) return setError("coloca seu email");
-    if (pass.length < 6) return setError("a senha precisa de pelo menos 6 caracteres");
-    if (pass !== confirm) return setError("as senhas não batem");
+    if (!email.trim()) return setError("Coloque seu email.");
+    if (pass.length < 6) return setError("A senha precisa ter pelo menos 6 caracteres.");
+    if (pass !== confirm) return setError("As senhas não batem.");
     setBusy(true);
     const res = await signUp(email, pass);
     setBusy(false);
@@ -34,8 +34,8 @@ export default function Criar() {
   if (sent) {
     return (
       <AuthShell
-        title="confere seu email"
-        subtitle="mandamos um link pra confirmar a conta. depois é só entrar."
+        title="Confira seu email"
+        subtitle="Enviamos um link para confirmar a conta. Depois é só entrar."
       >
         <Card style={{ alignItems: "center", paddingVertical: 26 }}>
           <View
@@ -54,26 +54,26 @@ export default function Criar() {
             {email.trim().toLowerCase()}
           </T>
           <T size={11.5} color={c.muted} style={{ marginTop: 4, textAlign: "center" }}>
-            se não chegou em alguns minutos, olha o spam.
+            Se não chegou em alguns minutos, olhe a caixa de spam.
           </T>
         </Card>
-        <Btn title="Voltar pro login" icon="arrow-back" onPress={() => router.replace("/entrar")} />
+        <Btn title="Voltar para o login" icon="arrow-back" onPress={() => router.replace("/entrar")} />
       </AuthShell>
     );
   }
 
   return (
     <AuthShell
-      title="cria sua conta"
-      subtitle="seus turnos, ganhos e peças ficam salvos e sincronizados."
+      title="Crie sua conta"
+      subtitle="Seus turnos, ganhos e peças ficam salvos e sincronizados."
       footer={
         <Row style={{ justifyContent: "center", gap: 6 }}>
           <T size={12} color={c.muted}>
-            já tem conta?
+            Já tem conta?
           </T>
           <Pressable onPress={() => router.replace("/entrar")} hitSlop={8}>
             <T size={12} weight="semi" color={c.accent}>
-              entrar
+              Entrar
             </T>
           </Pressable>
         </Row>
@@ -84,7 +84,7 @@ export default function Criar() {
         label="Email"
         value={email}
         onChangeText={setEmail}
-        placeholder="voce@email.com"
+        placeholder="seu@email.com"
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
@@ -94,7 +94,7 @@ export default function Criar() {
         label="Senha"
         value={pass}
         onChangeText={setPass}
-        placeholder="mínimo 6 caracteres"
+        placeholder="Mínimo de 6 caracteres"
         secureTextEntry
         autoCapitalize="none"
         autoComplete="new-password"
@@ -103,7 +103,7 @@ export default function Criar() {
         label="Repetir senha"
         value={confirm}
         onChangeText={setConfirm}
-        placeholder="digita de novo"
+        placeholder="Digite de novo"
         secureTextEntry
         autoCapitalize="none"
         onSubmitEditing={submit}
@@ -131,8 +131,8 @@ export default function Criar() {
 
       <Btn title="Criar conta" icon="person-add-outline" onPress={submit} loading={busy} />
       <T size={10} color={c.muted2} style={{ textAlign: "center", lineHeight: 15 }}>
-        ao criar a conta você aceita que os dados de ganhos e gastos sejam guardados pra montar seus
-        relatórios. dá pra exportar ou apagar tudo quando quiser.
+        Ao criar a conta, você aceita que os dados de ganhos e gastos sejam guardados para montar
+        seus relatórios. Você pode exportar ou apagar tudo quando quiser.
       </T>
     </AuthShell>
   );

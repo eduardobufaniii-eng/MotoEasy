@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -8,10 +8,12 @@ import {
   Card,
   Divider,
   Empty,
+  Field,
   Label,
   PageHeader,
   Row,
   Screen,
+  Sheet,
   Stat,
   T,
   Toggle,
@@ -19,7 +21,8 @@ import {
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/components/Toast";
-import { keyOf, money, num, timeLabel } from "@/lib/format";
+import { useConfirm } from "@/components/Confirm";
+import { keyOf, money, num, parseAmount, timeLabel } from "@/lib/format";
 import type { Trip } from "@/lib/types";
 import {
   isTripWatchEnabled,
@@ -38,11 +41,15 @@ export default function Viagens() {
   const router = useRouter();
   const { c } = useTheme();
   const { show } = useToast();
-  const { state, vehicle, confirmTrip, removeTrip, syncTrips } = useStore();
+  const { confirm, notify } = useConfirm();
+  const { state, vehicle, confirmTrip, updateTrip, removeTrip, syncTrips } = useStore();
   const params = useLocalSearchParams<{ id?: string; acao?: string }>();
 
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Trip | null>(null);
+  const [editKm, setEditKm] = useState("");
+  const [editMinutes, setEditMinutes] = useState("");
   const applied = useRef<string | null>(null);
 
   useEffect(() => {
@@ -62,14 +69,14 @@ export default function Viagens() {
     confirmTrip(id, acao === "outro" ? "other" : "bike");
     show(
       acao === "outro"
-        ? "anotado: não somei esses km na moto"
-        : `somei ${kmLabel(trip.km)} km no odômetro`
+        ? "Anotado: não somei esses km na moto."
+        : `Somei ${kmLabel(trip.km)} km no odômetro.`
     );
   }, [params.id, params.acao, state.trips, confirmTrip, show]);
 
   const toggle = async (v: boolean) => {
     if (Platform.OS === "web") {
-      show("o GPS automático roda só no celular", "phone-portrait-outline");
+      show("O GPS automático roda só no celular.", "phone-portrait-outline");
       return;
     }
     setBusy(true);
@@ -77,16 +84,21 @@ export default function Viagens() {
       const r = await startTripWatch();
       setBusy(false);
       if (!r.ok) {
-        Alert.alert("Não deu pra ligar", r.error ?? "tenta de novo");
+        void notify({
+          title: "Não deu para ligar",
+          message: r.error ?? "Tente de novo.",
+          tone: "warning",
+          icon: "location-outline",
+        });
         return;
       }
       setOn(true);
-      show("rastreamento de km ligado");
+      show("Rastreamento de km ligado.");
     } else {
       await stopTripWatch();
       setBusy(false);
       setOn(false);
-      show("rastreamento desligado");
+      show("Rastreamento desligado.");
     }
   };
 
@@ -95,7 +107,7 @@ export default function Viagens() {
     await simulateTrip(7.4, 22);
     await syncTrips();
     setBusy(false);
-    show("viagem de teste criada", "navigate-outline");
+    show("Viagem de teste criada.", "navigate-outline");
   };
 
   const trips = useMemo(
@@ -118,24 +130,49 @@ export default function Viagens() {
     .filter((t) => t.status === "other" && keyOf(t.start).startsWith(month))
     .reduce((a, t) => a + t.km, 0);
 
-  const confirmRemove = (trip: Trip) => {
-    Alert.alert(
-      "Apagar viagem",
-      `${kmLabel(trip.km)} km · ${timeLabel(trip.start)}. ${
-        trip.status === "bike" ? "Esses km já foram somados no odômetro." : "Não mexe no odômetro."
+  const confirmRemove = async (trip: Trip) => {
+    const ok = await confirm({
+      title: "Apagar viagem?",
+      message: `${kmLabel(trip.km)} km · ${timeLabel(trip.start)}. ${
+        trip.status === "bike"
+          ? "Esses km já foram somados no odômetro e vão sair junto."
+          : "Não mexe no odômetro."
       }`,
-      [
-        { text: "cancelar", style: "cancel" },
-        { text: "apagar", style: "destructive", onPress: () => removeTrip(trip.id) },
-      ]
-    );
+      confirmLabel: "Apagar",
+      tone: "danger",
+      icon: "trash-outline",
+    });
+    if (ok) removeTrip(trip.id);
+  };
+
+  const openEdit = (trip: Trip) => {
+    setEditing(trip);
+    setEditKm(kmLabel(trip.km).replace(".", ","));
+    setEditMinutes(String(Math.round(trip.minutes)));
+  };
+
+  const saveEdit = () => {
+    if (!editing) return;
+    const km = parseAmount(editKm);
+    const minutes = parseAmount(editMinutes);
+    if (!Number.isFinite(km) || km <= 0) {
+      show("Informe a distância em km.", "alert-circle");
+      return;
+    }
+    if (!Number.isFinite(minutes) || minutes <= 0) {
+      show("Informe a duração em minutos.", "alert-circle");
+      return;
+    }
+    updateTrip(editing.id, { km, minutes: Math.round(minutes) });
+    setEditing(null);
+    show("Viagem atualizada.");
   };
 
   return (
     <Screen>
       <PageHeader
         title="Viagens"
-        subtitle="km detectados pelo GPS do celular"
+        subtitle="Km detectados pelo GPS do celular"
         right={
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
@@ -165,7 +202,7 @@ export default function Viagens() {
               {kmLabel(bikeToday)}
             </T>
             <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-              no mês: {kmLabel(bikeMonth)} km
+              No mês: {kmLabel(bikeMonth)} km
             </T>
           </View>
           <View
@@ -183,7 +220,7 @@ export default function Viagens() {
         </Row>
         <Row style={{ marginTop: 14 }}>
           <T size={10.5} color={c.muted}>
-            odômetro da moto
+            Odômetro da moto
           </T>
           <T size={11} weight="semi">
             {num(vehicle.km)} km
@@ -194,18 +231,18 @@ export default function Viagens() {
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Rastreamento automático</Label>
-          <Badge text={on ? "ligado" : "desligado"} color={on ? c.accent : c.muted} />
+          <Badge text={on ? "Ligado" : "Desligado"} color={on ? c.accent : c.muted} />
         </Row>
         <Toggle
           label="Detectar viagens sozinho"
-          desc="usa o GPS do celular, sem depender do Waze ou do Maps"
+          desc="Usa o GPS do celular, sem depender do Waze ou do Maps"
           value={on}
           onChange={(v) => void toggle(v)}
           disabled={busy}
         />
         <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
-          quando você anda mais de 700 m e para por 5 min, o app fecha a viagem e pergunta se foi
-          de moto. só entra no odômetro depois que você confirma — ou depois de 24h, pra não perder
+          Quando você anda mais de 700 m e para por 5 min, o app fecha a viagem e pergunta se foi
+          de moto. Só entra no odômetro depois que você confirma — ou depois de 24h, para não perder
           o km.
         </T>
         <Row style={{ gap: 8, marginTop: 10, justifyContent: "flex-start" }}>
@@ -226,7 +263,7 @@ export default function Viagens() {
           />
         </Row>
         <T size={10} color={c.muted2} style={{ marginTop: 8, lineHeight: 15 }}>
-          precisão típica do GPS: 3% a 8% em cidade. túnel, garagem e prédio alto podem falhar. por
+          Precisão típica do GPS: 3% a 8% em cidade. Túnel, garagem e prédio alto podem falhar. Por
           isso a confirmação existe.
         </T>
       </Card>
@@ -249,7 +286,7 @@ export default function Viagens() {
                       {timeLabel(t.start)} · {Math.round(t.minutes)} min
                     </T>
                   </View>
-                  <Badge text="foi de moto?" color={c.amber} />
+                  <Badge text="Foi de moto?" color={c.amber} />
                 </Row>
                 <Row style={{ gap: 8, marginTop: 12 }}>
                   <Btn
@@ -259,7 +296,7 @@ export default function Viagens() {
                     style={{ flex: 1 }}
                     onPress={() => {
                       confirmTrip(t.id, "bike");
-                      show(`somei ${kmLabel(t.km)} km no odômetro`);
+                      show(`Somei ${kmLabel(t.km)} km no odômetro.`);
                     }}
                   />
                   <Btn
@@ -270,7 +307,7 @@ export default function Viagens() {
                     style={{ flex: 1 }}
                     onPress={() => {
                       confirmTrip(t.id, "other");
-                      show("não mexi no odômetro da moto");
+                      show("Não mexi no odômetro da moto.");
                     }}
                   />
                 </Row>
@@ -284,8 +321,8 @@ export default function Viagens() {
             icon="navigate-outline"
             text={
               on
-                ? "nenhuma viagem esperando confirmação. quando você rodar, eu aviso."
-                : "ligue o rastreamento automático pra eu contar seus km sozinho."
+                ? "Nenhuma viagem esperando confirmação. Quando você rodar, eu aviso."
+                : "Ligue o rastreamento automático para eu contar seus km sozinho."
             }
           />
         </Card>
@@ -305,7 +342,7 @@ export default function Viagens() {
             </T>
           </Row>
           <T size={10} color={c.muted} style={{ marginTop: 5, lineHeight: 15 }}>
-            esses km ficam fora da média de combustível da moto.
+            Esses km ficam fora da média de combustível da moto.
           </T>
         </Card>
       ) : null}
@@ -314,30 +351,41 @@ export default function Viagens() {
         <Label>Histórico</Label>
         <Card style={{ marginTop: 10 }}>
           {history.length === 0 ? (
-            <Empty icon="time-outline" text="suas viagens confirmadas aparecem aqui." />
+            <Empty icon="time-outline" text="Suas viagens confirmadas aparecem aqui." />
           ) : (
             history.slice(0, 40).map((t, i) => (
               <View key={t.id}>
-                <Row style={{ paddingVertical: 10 }}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Row style={{ justifyContent: "flex-start", gap: 8 }}>
-                      <T size={13} weight="semi">
-                        {kmLabel(t.km)} km
+                <Pressable
+                  onPress={() => openEdit(t)}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}
+                >
+                  <Row style={{ paddingVertical: 10 }}>
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <Row style={{ justifyContent: "flex-start", gap: 8 }}>
+                        <T size={13} weight="semi">
+                          {kmLabel(t.km)} km
+                        </T>
+                        <Badge
+                          text={t.status === "bike" ? "Moto" : t.status === "other" ? "Outro" : "Pendente"}
+                          color={t.status === "bike" ? c.accent : t.status === "other" ? c.violet : c.amber}
+                        />
+                      </Row>
+                      <T size={10} color={c.muted} style={{ marginTop: 2 }}>
+                        {timeLabel(t.start)} · {Math.round(t.minutes)} min
+                        {t.source === "gps" ? " · GPS" : ""}
                       </T>
-                      <Badge
-                        text={t.status === "bike" ? "moto" : t.status === "other" ? "outro" : "pendente"}
-                        color={t.status === "bike" ? c.accent : t.status === "other" ? c.violet : c.amber}
-                      />
-                    </Row>
-                    <T size={10} color={c.muted} style={{ marginTop: 2 }}>
-                      {timeLabel(t.start)} · {Math.round(t.minutes)} min
-                      {t.source === "gps" ? " · gps" : ""}
-                    </T>
-                  </View>
-                  <Pressable onPress={() => confirmRemove(t)} hitSlop={8}>
-                    <Ionicons name="trash-outline" size={16} color={c.muted2} />
-                  </Pressable>
-                </Row>
+                    </View>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        void confirmRemove(t);
+                      }}
+                      hitSlop={8}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={c.muted2} />
+                    </Pressable>
+                  </Row>
+                </Pressable>
                 {i < Math.min(history.length, 40) - 1 ? <Divider /> : null}
               </View>
             ))
@@ -348,10 +396,10 @@ export default function Viagens() {
       <Card style={{ marginTop: 18 }}>
         <Row>
           <Label>Quanto isso economiza</Label>
-          <Badge text="grátis" color={c.accent} />
+          <Badge text="Grátis" color={c.accent} />
         </Row>
         <T size={11} color={c.muted} style={{ marginTop: 8, lineHeight: 17 }}>
-          cada confirmação atualiza o odômetro e a média real de km/l. no fim do mês você vê quanto
+          Cada confirmação atualiza o odômetro e a média real de km/l. No fim do mês você vê quanto
           rodou de moto e quanto gastou por km — sem digitar nada.
         </T>
         <Row style={{ gap: 9, marginTop: 12 }}>
@@ -375,6 +423,50 @@ export default function Viagens() {
           />
         </Row>
       </Card>
+
+      <Sheet
+        visible={editing !== null}
+        onClose={() => setEditing(null)}
+        title="Editar viagem"
+        subtitle="Corrija a distância ou a duração"
+      >
+        <View style={{ gap: 14 }}>
+          <Row style={{ gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Distância (km)"
+                value={editKm}
+                onChangeText={setEditKm}
+                keyboardType="decimal-pad"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Duração (min)"
+                value={editMinutes}
+                onChangeText={setEditMinutes}
+                keyboardType="number-pad"
+              />
+            </View>
+          </Row>
+          <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
+            Se a viagem foi de moto, a diferença de km é ajustada no odômetro.
+          </T>
+          <Btn title="Salvar alterações" icon="checkmark" onPress={saveEdit} />
+          <Btn
+            title="Apagar viagem"
+            icon="trash-outline"
+            variant="danger"
+            onPress={() => {
+              if (editing) {
+                const trip = editing;
+                setEditing(null);
+                void confirmRemove(trip);
+              }
+            }}
+          />
+        </View>
+      </Sheet>
     </Screen>
   );
 }

@@ -3,26 +3,48 @@ import { TextInput, View } from "react-native";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { parseAmount } from "@/lib/format";
-import { EXPENSES, PLATFORMS, type TxType } from "@/lib/types";
+import { EXPENSES, PLATFORMS, type Tx, type TxType } from "@/lib/types";
 import { Btn, Chip, F, Field, Label, Sheet, T } from "./ui";
 import { useToast } from "./Toast";
 
 export function TxSheet({
   visible,
   type,
+  editTx,
   onClose,
 }: {
   visible: boolean;
   type: TxType;
+  editTx?: Tx | null;
   onClose: () => void;
 }) {
   const { c } = useTheme();
-  const { state, addTx } = useStore();
+  const { state, addTx, updateTx } = useStore();
   const { show } = useToast();
   const [kind, setKind] = useState<TxType>(type);
   const [amount, setAmount] = useState("");
   const [tag, setTag] = useState(PLATFORMS[0].name);
   const [note, setNote] = useState("");
+
+  // Ajusta os campos na abertura sem efeito: evita render em cascata.
+  const openKey = visible ? (editTx?.id ?? `new-${type}`) : null;
+  const [seed, setSeed] = useState<string | null>(null);
+  if (openKey !== seed) {
+    setSeed(openKey);
+    if (openKey) {
+      if (editTx) {
+        setKind(editTx.type);
+        setAmount(editTx.amount.toFixed(2).replace(".", ","));
+        setTag(editTx.tag);
+        setNote(editTx.note ?? "");
+      } else {
+        setKind(type);
+        setAmount("");
+        setTag(PLATFORMS[0].name);
+        setNote("");
+      }
+    }
+  }
 
   const options = kind === "in" ? PLATFORMS : EXPENSES;
   const activeTag = options.some((o) => o.name === tag) ? tag : options[0].name;
@@ -31,20 +53,38 @@ export function TxSheet({
   const save = () => {
     const value = parseAmount(amount);
     if (!Number.isFinite(value) || value <= 0) {
-      show("coloca um valor válido", "alert-circle");
+      show("Informe um valor válido.", "alert-circle");
+      return;
+    }
+    if (editTx) {
+      updateTx(editTx.id, { type: kind, amount: value, tag: activeTag, note: note.trim() || null });
+      onClose();
+      show("Lançamento atualizado.");
       return;
     }
     const res = addTx({ type: kind, amount: value, tag: activeTag, note });
     onClose();
-    show(res.autoStarted ? "lançado · turno iniciado" : "lançado");
+    show(res.autoStarted ? "Lançado. Turno iniciado." : "Lançado.");
   };
 
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
-      title={kind === "in" ? "Quanto você ganhou?" : "Quanto você gastou?"}
-      subtitle={kind === "in" ? "soma no seu dia na hora" : "entra no seu custo"}
+      title={
+        editTx
+          ? "Editar lançamento"
+          : kind === "in"
+            ? "Quanto você ganhou?"
+            : "Quanto você gastou?"
+      }
+      subtitle={
+        editTx
+          ? "Corrija o valor, o tipo ou a observação"
+          : kind === "in"
+            ? "Soma no seu dia na hora"
+            : "Entra no seu custo"
+      }
     >
       <View style={{ gap: 16 }}>
         <View
@@ -132,17 +172,21 @@ export function TxSheet({
           label="Observação (opcional)"
           value={note}
           onChangeText={setNote}
-          placeholder={kind === "in" ? "ex: corrida longa" : "ex: posto shell"}
+          placeholder={kind === "in" ? "Ex.: corrida longa" : "Ex.: posto Shell"}
           maxLength={80}
         />
 
         {autoHint ? (
           <T size={11} color={c.muted} style={{ textAlign: "center" }}>
-            esse ganho inicia o turno automaticamente
+            Esse ganho inicia o turno automaticamente.
           </T>
         ) : null}
 
-        <Btn title={kind === "in" ? "Lançar ganho" : "Lançar gasto"} icon="checkmark" onPress={save} />
+        <Btn
+          title={editTx ? "Salvar alterações" : kind === "in" ? "Lançar ganho" : "Lançar gasto"}
+          icon="checkmark"
+          onPress={save}
+        />
       </View>
     </Sheet>
   );

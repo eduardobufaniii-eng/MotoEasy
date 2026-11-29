@@ -34,21 +34,21 @@ let seq = 0;
 const uid = () => `m${++seq}`;
 
 const SUGGESTIONS = [
-  "quanto ganhei hoje?",
-  "quanto gastei essa semana?",
-  "quanto falta pra meta?",
-  "qual minha média de combustível?",
-  "quanto tenho de contas em aberto?",
-  "quantos km rodei hoje?",
-  "procura pra mim acessórios da minha moto no Mercado Livre e na Shopee",
-  "rodei 200 km hoje",
-  "abre as contas",
+  "Quanto ganhei hoje?",
+  "Quanto gastei essa semana?",
+  "Quanto falta para a meta?",
+  "Qual minha média de combustível?",
+  "Quanto tenho de contas em aberto?",
+  "Quantos km rodei hoje?",
+  "Procura para mim acessórios da minha moto no Mercado Livre e na Shopee",
+  "Rodei 200 km hoje",
+  "Abre as contas",
 ];
 
 const WELCOME =
-  "oi! eu sou o piloto. fala ou escreve que eu lanço e respondo sem você precisar procurar no app.\n" +
-  "tenta: “ganhei 25 no ifood”, “gastei 50 de gasolina”, “quanto sobrou hoje?”.\n" +
-  "também entendo frases compridas: “procura pra mim acessórios da minha moto no Mercado Livre e na Shopee”.";
+  "Oi! Eu sou o Piloto. Fala ou escreve que eu lanço e respondo sem você precisar procurar no app.\n" +
+  "Tenta: “Ganhei 25 no iFood”, “Gastei 50 de gasolina”, “Quanto sobrou hoje?”.\n" +
+  "Também entendo frases compridas: “Procura para mim acessórios da minha moto no Mercado Livre e na Shopee”.";
 
 export default function BotRoute() {
   const store = useStoreMaybe();
@@ -64,7 +64,7 @@ export default function BotRoute() {
         }}
       >
         <ActivityIndicator color="#3DFF8B" />
-        <Text style={{ color: "#8FA79A", fontSize: 12 }}>abrindo o piloto…</Text>
+        <Text style={{ color: "#8FA79A", fontSize: 12 }}>Abrindo o Piloto…</Text>
       </View>
     );
   }
@@ -136,7 +136,7 @@ function Bot() {
           {
             id: uid(),
             role: "bot",
-            text: "deu ruim aqui. tenta de novo em outra frase.",
+            text: "Deu ruim aqui. Tenta de novo com outra frase.",
             tone: "alert",
           },
         ]);
@@ -220,7 +220,7 @@ function Bot() {
             Piloto
           </T>
           <T size={10} color={c.muted}>
-            lança e responde na hora
+            Lança e responde na hora
           </T>
         </View>
         <Pressable
@@ -325,7 +325,7 @@ function Bot() {
                     >
                       <Ionicons name="arrow-forward" size={13} color="#06130B" />
                       <T size={10.5} weight="bold" color="#06130B">
-                        abrir tela
+                        Abrir tela
                       </T>
                     </Pressable>
                   ) : null}
@@ -338,7 +338,7 @@ function Bot() {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
               <ActivityIndicator size="small" color={c.accent} />
               <T size={10.5} color={c.muted}>
-                pensando...
+                Pensando...
               </T>
             </View>
           ) : null}
@@ -382,10 +382,10 @@ function Bot() {
         {speech.listening ? (
           <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
             <T size={11.5} color={c.accent} numberOfLines={3}>
-              {speech.transcript ? `“${speech.transcript}”` : "pode falar..."}
+              {speech.transcript ? `“${speech.transcript}”` : "Pode falar..."}
             </T>
             <T size={9.5} color={c.muted2} style={{ marginTop: 3 }}>
-              toca no microfone de novo pra enviar
+              Toca no microfone de novo para enviar
             </T>
           </View>
         ) : null}
@@ -428,7 +428,7 @@ function Bot() {
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder="escreve aqui..."
+            placeholder="Escreve aqui..."
             placeholderTextColor={c.muted2}
             style={{
               flex: 1,

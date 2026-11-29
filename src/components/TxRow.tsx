@@ -9,10 +9,12 @@ import { T } from "./ui";
 export function TxRow({
   tx,
   onDelete,
+  onEdit,
   last,
 }: {
   tx: Tx;
   onDelete?: () => void;
+  onEdit?: () => void;
   last?: boolean;
 }) {
   const { c } = useTheme();
@@ -53,6 +55,11 @@ export function TxRow({
       <T size={13} weight="bold" color={isIn ? c.accent : c.text} style={{ fontVariant: ["tabular-nums"] }}>
         {isIn ? "+" : "−"} {money(tx.amount)}
       </T>
+      {onEdit ? (
+        <Pressable onPress={onEdit} hitSlop={8} style={{ paddingLeft: 2 }}>
+          <Ionicons name="pencil-outline" size={15} color={c.muted2} />
+        </Pressable>
+      ) : null}
       {onDelete ? (
         <Pressable onPress={onDelete} hitSlop={8} style={{ paddingLeft: 2 }}>
           <Ionicons name="trash-outline" size={15} color={c.muted2} />

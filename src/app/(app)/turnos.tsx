@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Badge,
@@ -8,6 +8,7 @@ import {
   Card,
   Chip,
   Divider,
+  Field,
   Label,
   PageHeader,
   Row,
@@ -22,19 +23,107 @@ import { ShiftCard } from "@/components/ShiftCard";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { dayStats, shiftHours, shiftIncome, shiftKm } from "@/lib/stats";
-import { clamp, hm, money, num } from "@/lib/format";
+import { clamp, hm, money, num, parseAmount, signedMoney } from "@/lib/format";
 import { WATCH_APPS, platformColor } from "@/lib/types";
+import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/Confirm";
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
 
 export default function Turnos() {
-  const { state, updateSettings } = useStore();
+  const { state, updateSettings, updateShift, removeShift } = useStore();
   const { c } = useTheme();
+  const { show } = useToast();
+  const { confirm } = useConfirm();
   const [summary, setSummary] = useState(false);
+
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editDate, setEditDate] = useState("");
+  const [editStart, setEditStart] = useState("");
+  const [editEnd, setEditEnd] = useState("");
+  const [editKmStart, setEditKmStart] = useState("");
+  const [editKmEnd, setEditKmEnd] = useState("");
 
   const day = dayStats(state);
   const s = state.settings;
   const goal = s.dailyGoal;
   const pct = goal > 0 ? day.net / goal : 0;
   const history = state.shifts.slice(0, 12);
+
+  const openEdit = (id: string) => {
+    const sh = state.shifts.find((x) => x.id === id);
+    if (!sh) return;
+    const d = new Date(sh.start);
+    setEditId(id);
+    setEditDate(`${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`);
+    setEditStart(hm(sh.start));
+    setEditEnd(hm(sh.end));
+    setEditKmStart(String(Math.round(sh.kmStart)));
+    setEditKmEnd(String(Math.round(sh.kmEnd)));
+  };
+
+  const closeEdit = () => setEditId(null);
+
+  const saveEdit = () => {
+    if (!editId) return;
+    const dm = editDate.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const st = editStart.match(/^(\d{1,2}):(\d{2})$/);
+    const en = editEnd.match(/^(\d{1,2}):(\d{2})$/);
+    if (!dm || !st || !en) {
+      show("Data ou horário inválido.", "alert-circle");
+      return;
+    }
+    const [, dd, mm, yy] = dm.map(Number);
+    const [, sh, sm] = st.map(Number);
+    const [, eh, em] = en.map(Number);
+    const start = new Date(yy, mm - 1, dd, sh, sm);
+    const end = new Date(yy, mm - 1, dd, eh, em);
+    if (
+      Number.isNaN(start.getTime()) ||
+      start.getDate() !== dd ||
+      start.getMonth() !== mm - 1 ||
+      sh > 23 ||
+      sm > 59 ||
+      eh > 23 ||
+      em > 59
+    ) {
+      show("Data ou horário inválido.", "alert-circle");
+      return;
+    }
+    // Turno que atravessa a meia-noite termina no dia seguinte.
+    if (end.getTime() <= start.getTime()) end.setDate(end.getDate() + 1);
+    const kmStart = Math.round(parseAmount(editKmStart));
+    const kmEnd = Math.round(parseAmount(editKmEnd));
+    if (!Number.isFinite(kmStart) || !Number.isFinite(kmEnd) || kmEnd < kmStart) {
+      show("Confira os km: o final precisa ser maior que o inicial.", "alert-circle");
+      return;
+    }
+    updateShift(editId, {
+      start: start.toISOString(),
+      end: end.toISOString(),
+      kmStart,
+      kmEnd,
+      estimated: false,
+    });
+    setEditId(null);
+    show("Turno atualizado.");
+  };
+
+  const askRemove = async () => {
+    if (!editId) return;
+    const ok = await confirm({
+      title: "Apagar turno?",
+      message: "Esse turno sai do histórico e deixa de contar nas horas e nos km.",
+      confirmLabel: "Apagar",
+      tone: "danger",
+      icon: "trash-outline",
+    });
+    if (!ok) return;
+    removeShift(editId);
+    setEditId(null);
+    show("Turno apagado.");
+  };
+
 
   const toggleWatch = (app: string) => {
     const list = s.watchApps.includes(app)
@@ -45,7 +134,7 @@ export default function Turnos() {
 
   return (
     <Screen>
-      <PageHeader title="Turnos" subtitle="seu dia do início ao fim" />
+      <PageHeader title="Turnos" subtitle="Seu dia do início ao fim" />
 
       <ShiftCard />
 
@@ -55,18 +144,18 @@ export default function Turnos() {
       </Row>
       <Row style={{ gap: 9, marginTop: 9 }}>
         <Stat k="Ganhos hoje" v={money(day.gross)} tone="green" />
-        <Stat k="Sobra/hora" v={day.hours >= 0.25 ? money(day.net / day.hours) : "—"} tone={day.net < 0 ? "red" : undefined} />
+        <Stat k="Sobra/hora" v={day.hours >= 0.25 ? signedMoney(day.net / day.hours) : "—"} tone={day.net < 0 ? "red" : undefined} />
       </Row>
 
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Automação</Label>
-          <Badge text="beta" color={c.violet} />
+          <Badge text="Beta" color={c.violet} />
         </Row>
 
         <Toggle
           label="Iniciar ao abrir app de entrega"
-          desc="quando iFood, 99Food ou outro app vigiado fica na frente"
+          desc="Quando o iFood, o 99Food ou outro app vigiado fica na frente"
           value={s.autoApp}
           onChange={(v) => updateSettings({ autoApp: v })}
         />
@@ -88,7 +177,7 @@ export default function Turnos() {
 
         <Toggle
           label="Fechar o turno sozinho"
-          desc="no horário que você escolher, com resumo do dia"
+          desc="No horário que você escolher, com resumo do dia"
           value={s.autoClose}
           onChange={(v) => updateSettings({ autoClose: v })}
         />
@@ -106,7 +195,7 @@ export default function Turnos() {
 
         <Toggle
           label="Começar no primeiro ganho"
-          desc="lançou um ganho, o turno abre sozinho"
+          desc="Lançou um ganho, o turno abre sozinho"
           value={s.autoShift}
           onChange={(v) => updateSettings({ autoShift: v })}
         />
@@ -123,8 +212,8 @@ export default function Turnos() {
         >
           <Ionicons name="information-circle-outline" size={14} color={c.muted} />
           <T size={10} color={c.muted} style={{ flex: 1, lineHeight: 15 }}>
-            a detecção de app na frente é real no Android, com a permissão “acesso ao uso”. no
-            navegador/preview ela não roda — o resto da automação funciona igual.
+            A detecção de app na frente é real no Android, com a permissão “Acesso ao uso”. No
+            navegador ou no preview ela não roda — o resto da automação funciona igual.
           </T>
         </View>
       </Card>
@@ -134,7 +223,7 @@ export default function Turnos() {
           <View style={{ flex: 1 }}>
             <Label>Fechamento do dia</Label>
             <T size={13} weight="semi" style={{ marginTop: 3 }}>
-              {money(day.net)} de sobra
+              {day.net < 0 ? `${money(day.net)} no vermelho` : `${money(day.net)} de sobra`}
             </T>
           </View>
           <Btn title="Ver resumo" icon="receipt-outline" small variant="soft" onPress={() => setSummary(true)} />
@@ -148,14 +237,21 @@ export default function Turnos() {
             {state.shifts.length} turnos
           </T>
         </Row>
+        {history.length === 0 ? (
+          <T size={12} color={c.muted} style={{ marginTop: 10, lineHeight: 18 }}>
+            Nenhum turno fechado ainda. Inicie um turno acima e ele aparece aqui.
+          </T>
+        ) : null}
         {history.map((sh, i) => (
-          <View
+          <Pressable
             key={sh.id}
-            style={{
+            onPress={() => openEdit(sh.id)}
+            style={({ pressed }) => ({
               paddingVertical: 11,
               borderTopWidth: i === 0 ? 0 : 1,
               borderColor: c.line,
-            }}
+              opacity: pressed ? 0.65 : 1,
+            })}
           >
             <Row>
               <View style={{ flex: 1 }}>
@@ -171,21 +267,88 @@ export default function Turnos() {
                   {money(shiftIncome(state, sh))}
                 </T>
               </View>
-              {sh.estimated ? <Badge text="km estimado" color={c.amber} /> : null}
+              {sh.estimated ? <Badge text="Km estimado" color={c.amber} /> : null}
+              <Ionicons name="chevron-forward" size={14} color={c.muted2} />
             </Row>
-          </View>
+          </Pressable>
         ))}
       </Card>
+
+      <Sheet
+        visible={editId !== null}
+        onClose={closeEdit}
+        title="Editar turno"
+        subtitle="Corrija data, horários ou km"
+      >
+        <View style={{ gap: 14 }}>
+          <Field
+            label="Data"
+            value={editDate}
+            onChangeText={(raw) => {
+              const d = raw.replace(/\D/g, "").slice(0, 8);
+              setEditDate(
+                d.length > 4
+                  ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`
+                  : d.length > 2
+                    ? `${d.slice(0, 2)}/${d.slice(2)}`
+                    : d
+              );
+            }}
+            keyboardType="number-pad"
+            maxLength={10}
+            placeholder="31/12/2026"
+            hint="Use o formato dia/mês/ano."
+          />
+          <Row style={{ gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <TimeField label="Início" value={editStart} onChange={setEditStart} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <TimeField label="Fim" value={editEnd} onChange={setEditEnd} />
+            </View>
+          </Row>
+          <Row style={{ gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Km inicial"
+                value={editKmStart}
+                onChangeText={setEditKmStart}
+                keyboardType="number-pad"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Km final"
+                value={editKmEnd}
+                onChangeText={setEditKmEnd}
+                keyboardType="number-pad"
+              />
+            </View>
+          </Row>
+          <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
+            Se o turno virou a meia-noite, o fim fica no dia seguinte sozinho.
+          </T>
+          <Btn title="Salvar alterações" icon="checkmark" onPress={saveEdit} />
+          <Btn
+            title="Apagar turno"
+            icon="trash-outline"
+            variant="danger"
+            onPress={() => void askRemove()}
+          />
+        </View>
+      </Sheet>
 
       <Sheet
         visible={summary}
         onClose={() => setSummary(false)}
         title="Fechamento do dia"
-        subtitle={new Date().toLocaleDateString("pt-BR", {
-          weekday: "long",
-          day: "2-digit",
-          month: "long",
-        })}
+        subtitle={
+          new Date().toLocaleDateString("pt-BR", {
+            weekday: "long",
+            day: "2-digit",
+            month: "long",
+          }).replace(/^./, (ch) => ch.toUpperCase())
+        }
       >
         <View style={{ gap: 14 }}>
           <View
@@ -215,7 +378,7 @@ export default function Turnos() {
           <Row style={{ gap: 9, alignItems: "stretch" }}>
             <Stat k="Horas" v={`${day.hours.toFixed(1)}h`} />
             <Stat k="Km" v={num(day.km)} />
-            <Stat k="Sobra/hora" v={day.hours >= 0.25 ? money(day.net / day.hours) : "—"} />
+            <Stat k="Sobra/hora" v={day.hours >= 0.25 ? signedMoney(day.net / day.hours) : "—"} tone={day.net < 0 ? "red" : undefined} />
           </Row>
 
           {day.platforms.length > 0 ? (
@@ -253,7 +416,7 @@ export default function Turnos() {
           <View style={{ gap: 7 }}>
             <Row>
               <T size={10.5} color={c.muted}>
-                meta de {money(goal)}
+                Meta de {money(goal)}
               </T>
               <T size={10.5} weight="bold" color={pct >= 1 ? c.accent : c.muted}>
                 {Math.round(clamp(pct, 0, 1) * 100)}%

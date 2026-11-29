@@ -132,7 +132,7 @@ async function notifyTrip(trip: Trip) {
     await Notifications.scheduleNotificationAsync({
       content: {
         title: `Rodou ${trip.km.toFixed(1).replace(".", ",")} km?`,
-        body: "Foi de moto? Confirma pra somar no odômetro — ou marca como outro veículo.",
+        body: "Foi de moto? Confirme para somar no odômetro — ou marque como outro veículo.",
         data: { kind: "trip", id: trip.id, km: trip.km },
         categoryIdentifier: "trip",
         ...(Platform.OS === "android" ? { channelId: "trips" } : {}),
@@ -266,26 +266,26 @@ export async function isTripWatchEnabled() {
 
 export async function startTripWatch(): Promise<{ ok: boolean; error?: string }> {
   if (Platform.OS === "web") {
-    return { ok: false, error: "o rastreamento de km roda só no celular" };
+    return { ok: false, error: "O rastreamento de km roda só no celular." };
   }
   initTripWatch();
 
   const fg = await Location.requestForegroundPermissionsAsync();
   if (fg.status !== "granted") {
-    return { ok: false, error: "preciso da localização pra contar seus km" };
+    return { ok: false, error: "Preciso da localização para contar seus km." };
   }
 
   const bg = await Location.requestBackgroundPermissionsAsync();
   if (bg.status !== "granted") {
     return {
       ok: false,
-      error: "nas permissões de localização, escolha “permitir o tempo todo”",
+      error: "Nas permissões de localização, escolha “Permitir o tempo todo”.",
     };
   }
 
   const notif = await Notifications.requestPermissionsAsync();
   if (!notif.granted) {
-    return { ok: false, error: "preciso das notificações pra avisar das viagens" };
+    return { ok: false, error: "Preciso das notificações para avisar das viagens." };
   }
 
   await AsyncStorage.setItem(TRIP_ENABLED_KEY, "1");

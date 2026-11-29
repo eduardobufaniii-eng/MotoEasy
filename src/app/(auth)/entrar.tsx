@@ -20,7 +20,7 @@ export default function Entrar() {
   const submit = async () => {
     setError(null);
     if (!email.trim() || !pass) {
-      setError("preenche email e senha");
+      setError("Preencha o email e a senha.");
       return;
     }
     setBusy(true);
@@ -31,19 +31,19 @@ export default function Entrar() {
 
   return (
     <AuthShell
-      title="bem-vindo de volta"
-      subtitle="entra pra ver quanto sobrou no seu dia."
+      title="Bem-vindo de volta"
+      subtitle="Entre para ver quanto sobrou no seu dia."
       footer={
         <View style={{ gap: 14 }}>
           <Row>
             <Pressable onPress={() => router.push("/recuperar")} hitSlop={8}>
               <T size={12} weight="semi" color={c.muted}>
-                esqueci minha senha
+                Esqueci minha senha
               </T>
             </Pressable>
             <Pressable onPress={() => router.push("/criar")} hitSlop={8}>
               <T size={12} weight="semi" color={c.accent}>
-                criar conta
+                Criar conta
               </T>
             </Pressable>
           </Row>
@@ -52,12 +52,12 @@ export default function Entrar() {
             <Card>
               <Row>
                 <T size={12.5} weight="semi">
-                  ainda sem conta na nuvem
+                  Ainda sem conta na nuvem
                 </T>
-                <Badge text="modo local" color={c.amber} />
+                <Badge text="Modo local" color={c.amber} />
               </Row>
               <T size={11.5} color={c.muted} style={{ marginTop: 6, lineHeight: 17 }}>
-                o Supabase ainda não está configurado. dá pra usar agora com os dados guardados só
+                A nuvem ainda não está configurada. Você pode usar agora com os dados guardados só
                 neste celular.
               </T>
               <Btn
@@ -77,7 +77,7 @@ export default function Entrar() {
         label="Email"
         value={email}
         onChangeText={setEmail}
-        placeholder="voce@email.com"
+        placeholder="seu@email.com"
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
@@ -87,7 +87,7 @@ export default function Entrar() {
         label="Senha"
         value={pass}
         onChangeText={setPass}
-        placeholder="sua senha"
+        placeholder="Sua senha"
         secureTextEntry
         autoCapitalize="none"
         autoComplete="password"

@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { Alert, Pressable, View } from "react-native";
+import React, { useMemo, useState } from "react";
+import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -7,19 +7,25 @@ import {
   Bar,
   Btn,
   Card,
+  Chip,
   Divider,
   Empty,
+  Field,
   Label,
   PageHeader,
   Row,
   Screen,
+  Sheet,
   Stat,
   T,
+  Toggle,
 } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
+import { useConfirm } from "@/components/Confirm";
+import { useToast } from "@/components/Toast";
 import { effectiveCostPerKm, effectiveKmL, fuelStats } from "@/lib/fuel";
-import { money, num } from "@/lib/format";
+import { money, num, parseAmount } from "@/lib/format";
 import type { FuelLog } from "@/lib/types";
 
 const dateLabel = (ts: string) =>
@@ -28,7 +34,16 @@ const dateLabel = (ts: string) =>
 export default function Combustivel() {
   const router = useRouter();
   const { c } = useTheme();
-  const { vehicle, state, removeFuelLog } = useStore();
+  const { confirm } = useConfirm();
+  const { show } = useToast();
+  const { vehicle, state, removeFuelLog, updateFuelLog } = useStore();
+
+  const [editing, setEditing] = useState<FuelLog | null>(null);
+  const [eAmount, setEAmount] = useState("");
+  const [eLiters, setELiters] = useState("");
+  const [eOdo, setEOdo] = useState("");
+  const [eFull, setEFull] = useState(true);
+  const [eFuel, setEFuel] = useState<"gas" | "alc">("gas");
 
   const gas = useMemo(() => fuelStats(state.fuelLogs, "gas"), [state.fuelLogs]);
   const alc = useMemo(() => fuelStats(state.fuelLogs, "alc"), [state.fuelLogs]);
@@ -63,22 +78,59 @@ export default function Combustivel() {
     return d / log.liters;
   };
 
-  const confirmRemove = (log: FuelLog) => {
-    Alert.alert(
-      "Apagar abastecimento",
-      `${dateLabel(log.ts)} · ${log.liters} L · ${money(log.amount)}. A média é recalculada.`,
-      [
-        { text: "cancelar", style: "cancel" },
-        { text: "apagar", style: "destructive", onPress: () => removeFuelLog(log.id) },
-      ]
-    );
+  const confirmRemove = async (log: FuelLog) => {
+    const ok = await confirm({
+      title: "Apagar abastecimento?",
+      message: `${dateLabel(log.ts)} · ${log.liters} L · ${money(log.amount)}. A média é recalculada e o gasto sai da grana.`,
+      confirmLabel: "Apagar",
+      tone: "danger",
+      icon: "trash-outline",
+    });
+    if (ok) removeFuelLog(log.id);
+  };
+
+  const openEdit = (log: FuelLog) => {
+    setEditing(log);
+    setEAmount(String(log.amount).replace(".", ","));
+    setELiters(String(log.liters).replace(".", ","));
+    setEOdo(String(Math.round(log.odometer)));
+    setEFull(log.full);
+    setEFuel(log.fuel);
+  };
+
+  const saveEdit = () => {
+    if (!editing) return;
+    const amount = parseAmount(eAmount);
+    const liters = parseAmount(eLiters);
+    const odometer = parseAmount(eOdo);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      show("Informe o valor do abastecimento.", "alert-circle");
+      return;
+    }
+    if (!Number.isFinite(liters) || liters <= 0) {
+      show("Informe quantos litros entraram.", "alert-circle");
+      return;
+    }
+    if (!Number.isFinite(odometer) || odometer <= 0) {
+      show("Informe o km do odômetro.", "alert-circle");
+      return;
+    }
+    updateFuelLog(editing.id, {
+      amount,
+      liters,
+      odometer,
+      full: eFull,
+      fuel: eFuel,
+    });
+    setEditing(null);
+    show("Abastecimento atualizado.");
   };
 
   return (
     <Screen>
       <PageHeader
         title="Combustível"
-        subtitle="média real por abastecimento"
+        subtitle="Média real por abastecimento"
         right={
           <Pressable
             onPress={() => router.push("/abastecer")}
@@ -107,14 +159,14 @@ export default function Combustivel() {
             </T>
           </View>
           <Badge
-            text={mainStats.samples > 0 ? `${mainStats.samples} abastecimento${mainStats.samples > 1 ? "s" : ""}` : "sem histórico"}
+            text={mainStats.samples > 0 ? `${mainStats.samples} abastecimento${mainStats.samples > 1 ? "s" : ""}` : "Sem histórico"}
             color={mainStats.samples > 0 ? c.accent : c.muted}
           />
         </Row>
         <T size={10.5} color={c.muted} style={{ marginTop: 6, lineHeight: 16 }}>
           {mainStats.samples > 0
-            ? `calculada com ${num(mainStats.km)} km e ${mainStats.liters.toFixed(2).replace(".", ",")} L entre tanques cheios.`
-            : "marcando “completei o tanque” em cada abastecimento, a média fica precisa."}
+            ? `Calculada com ${num(mainStats.km)} km e ${mainStats.liters.toFixed(2).replace(".", ",")} L entre tanques cheios.`
+            : "Marcando “Completei o tanque” em cada abastecimento, a média fica precisa."}
         </T>
       </Card>
 
@@ -129,7 +181,7 @@ export default function Combustivel() {
             <Label>Gasolina x álcool</Label>
             <Badge
               text={
-                vehicle.alcPrice / Math.max(0.01, vehicle.gasPrice) <= 0.7 ? "álcool compensa" : "gasolina compensa"
+                vehicle.alcPrice / Math.max(0.01, vehicle.gasPrice) <= 0.7 ? "Álcool compensa" : "Gasolina compensa"
               }
               color={c.accent}
             />
@@ -165,7 +217,7 @@ export default function Combustivel() {
         {logs.length === 0 ? (
           <Card style={{ marginTop: 10 }}>
             <Empty
-              text="ainda não tem abastecimento salvo. no próximo, informe litros e odômetro."
+              text="Ainda não tem abastecimento salvo. No próximo, informe litros e odômetro."
               icon="water-outline"
             />
             <Btn title="Lançar abastecimento" icon="add" onPress={() => router.push("/abastecer")} />
@@ -177,8 +229,9 @@ export default function Combustivel() {
               return (
                 <View key={log.id}>
                   <Pressable
-                    onLongPress={() => confirmRemove(log)}
-                    style={{ paddingVertical: 10 }}
+                    onPress={() => openEdit(log)}
+                    onLongPress={() => void confirmRemove(log)}
+                    style={({ pressed }) => ({ paddingVertical: 10, opacity: pressed ? 0.65 : 1 })}
                   >
                     <Row>
                       <View style={{ flex: 1, paddingRight: 10 }}>
@@ -187,10 +240,10 @@ export default function Combustivel() {
                             {dateLabel(log.ts)}
                           </T>
                           <Badge
-                            text={log.fuel === "alc" ? "álcool" : "gasolina"}
+                            text={log.fuel === "alc" ? "Álcool" : "Gasolina"}
                             color={log.fuel === "alc" ? c.blue : c.amber}
                           />
-                          {log.full ? null : <Badge text="parcial" color={c.muted} />}
+                          {log.full ? null : <Badge text="Parcial" color={c.muted} />}
                         </Row>
                         <T size={10} color={c.muted} style={{ marginTop: 3 }}>
                           {log.liters.toFixed(2).replace(".", ",")} L · {num(log.odometer)} km ·{" "}
@@ -214,9 +267,66 @@ export default function Combustivel() {
           </Card>
         )}
         <T size={10} color={c.muted2} style={{ marginTop: 8 }}>
-          segure um abastecimento pra apagar se lançou errado.
+          Toque em um abastecimento para editar. Segure para apagar.
         </T>
       </View>
+
+      <Sheet
+        visible={editing !== null}
+        onClose={() => setEditing(null)}
+        title="Editar abastecimento"
+        subtitle="Corrija valor, litros ou odômetro"
+      >
+        <View style={{ gap: 14 }}>
+          <Row style={{ gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Valor (R$)"
+                value={eAmount}
+                onChangeText={setEAmount}
+                keyboardType="decimal-pad"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field
+                label="Litros"
+                value={eLiters}
+                onChangeText={setELiters}
+                keyboardType="decimal-pad"
+              />
+            </View>
+          </Row>
+          <Field
+            label="Odômetro (km)"
+            value={eOdo}
+            onChangeText={setEOdo}
+            keyboardType="number-pad"
+          />
+          <Row style={{ gap: 8, justifyContent: "flex-start" }}>
+            <Chip label="Gasolina" active={eFuel === "gas"} onPress={() => setEFuel("gas")} small />
+            <Chip label="Álcool" active={eFuel === "alc"} onPress={() => setEFuel("alc")} small />
+          </Row>
+          <Toggle
+            label="Completei o tanque"
+            desc="Tanque cheio deixa a média de km/l precisa"
+            value={eFull}
+            onChange={setEFull}
+          />
+          <Btn title="Salvar alterações" icon="checkmark" onPress={saveEdit} />
+          <Btn
+            title="Apagar abastecimento"
+            icon="trash-outline"
+            variant="danger"
+            onPress={() => {
+              if (editing) {
+                const log = editing;
+                setEditing(null);
+                void confirmRemove(log);
+              }
+            }}
+          />
+        </View>
+      </Sheet>
     </Screen>
   );
 }

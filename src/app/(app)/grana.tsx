@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Btn,
@@ -16,6 +16,7 @@ import { TxRow } from "@/components/TxRow";
 import { TxSheet } from "@/components/TxSheet";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
+import { useConfirm } from "@/components/Confirm";
 import { monthStats } from "@/lib/stats";
 import { keyOf, money } from "@/lib/format";
 import type { Tx } from "@/lib/types";
@@ -37,9 +38,11 @@ const dayTitle = (key: string) => {
 export default function Grana() {
   const { state, removeTx } = useStore();
   const { c } = useTheme();
+  const { confirm } = useConfirm();
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [editing, setEditing] = useState<Tx | null>(null);
 
   const month = monthStats(state);
 
@@ -65,18 +68,26 @@ export default function Grana() {
     return out;
   }, [filtered, expanded]);
 
-  const confirmDelete = (t: Tx) => {
-    Alert.alert("Apagar lançamento", `${t.tag} · ${money(t.amount)}`, [
-      { text: "cancelar", style: "cancel" },
-      { text: "apagar", style: "destructive", onPress: () => removeTx(t.id) },
-    ]);
+  const confirmDelete = async (t: Tx) => {
+    const ok = await confirm({
+      title: "Apagar lançamento?",
+      message: `${t.tag} · ${money(t.amount)}`,
+      confirmLabel: "Apagar",
+      tone: "danger",
+      icon: "trash-outline",
+    });
+    if (ok) removeTx(t.id);
   };
 
   return (
     <Screen>
       <PageHeader
         title="Grana"
-        subtitle={new Date().toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
+        subtitle={
+          new Date()
+            .toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+            .replace(/^./, (s) => s.toUpperCase())
+        }
         right={
           <Pressable
             onPress={() => setSheet(true)}
@@ -131,7 +142,7 @@ export default function Grana() {
 
       {groups.length === 0 ? (
         <Card style={{ marginTop: 12 }}>
-          <Empty text="nada lançado nesse filtro ainda." icon="wallet-outline" />
+          <Empty text="Nada lançado neste filtro ainda." icon="wallet-outline" />
         </Card>
       ) : (
         <>
@@ -148,7 +159,8 @@ export default function Grana() {
                   key={t.id}
                   tx={t}
                   last={i === g.items.length - 1}
-                  onDelete={() => confirmDelete(t)}
+                  onEdit={() => setEditing(t)}
+                  onDelete={() => void confirmDelete(t)}
                 />
               ))}
             </Card>
@@ -164,7 +176,15 @@ export default function Grana() {
         </>
       )}
 
-      <TxSheet visible={sheet} type="in" onClose={() => setSheet(false)} />
+      <TxSheet
+        visible={sheet || editing !== null}
+        type={editing?.type ?? "in"}
+        editTx={editing}
+        onClose={() => {
+          setSheet(false);
+          setEditing(null);
+        }}
+      />
     </Screen>
   );
 }

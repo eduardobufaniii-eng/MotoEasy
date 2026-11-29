@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -26,6 +26,7 @@ import { money, num, parseAmount } from "@/lib/format";
 import { MOTO_MODELS, PART_CATALOG, motoModelInfo, type PartDef } from "@/lib/parts";
 import { installmentInfo } from "@/lib/reminders";
 import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/Confirm";
 import { fuelStats } from "@/lib/fuel";
 
 function FuelOption({
@@ -97,7 +98,7 @@ function VehicleFields({
         label="Apelido"
         value={form.alias}
         onChangeText={(v) => setForm({ ...form, alias: v })}
-        placeholder="ex: TRAMPO"
+        placeholder="Ex.: TRAMPO"
       />
       <View>
         <Label>Modelo</Label>
@@ -115,7 +116,7 @@ function VehicleFields({
         <Field
           value={form.model}
           onChangeText={(v) => setForm({ ...form, model: v })}
-          placeholder="ou digite o modelo"
+          placeholder="Ou digite o modelo"
           style={{ marginTop: 8 }}
         />
       </View>
@@ -158,7 +159,7 @@ function VehicleFields({
         </Row>
       </View>
       <T size={10} color={c.muted2}>
-        o modelo ajuda a sugerir a medida do pneu e as peças certas.
+        O modelo ajuda a sugerir a medida do pneu e as peças certas.
       </T>
     </View>
   );
@@ -173,10 +174,12 @@ export default function Moto() {
     addPart,
     setActiveVehicle,
     addVehicle,
+    removeVehicle,
     resetInstallment,
   } = useStore();
   const { c } = useTheme();
   const { show } = useToast();
+  const { confirm } = useConfirm();
   const router = useRouter();
 
   const [editOpen, setEditOpen] = useState(false);
@@ -243,7 +246,7 @@ export default function Moto() {
 
   const oil = oilProgress(vehicle);
   const fuelType = vehicle.fuelType ?? "flex";
-  const fuelLabel = fuelType === "gas" ? "só gasolina" : fuelType === "alc" ? "só álcool" : "flex";
+  const fuelLabel = fuelType === "gas" ? "Só gasolina" : fuelType === "alc" ? "Só álcool" : "Flex";
   const gasCost = vehicle.gasKm > 0 ? vehicle.gasPrice / vehicle.gasKm : 0;
   const alcCost = vehicle.alcKm > 0 ? vehicle.alcPrice / vehicle.alcKm : 0;
   const best = alcCost > 0 && alcCost < gasCost ? "álcool" : "gasolina";
@@ -279,7 +282,7 @@ export default function Moto() {
       oilInterval: Math.round(n(form.oilInterval, vehicle.oilInterval)),
     });
     setEditOpen(false);
-    show("moto atualizada");
+    show("Moto atualizada.");
   };
 
   const openNew = () => {
@@ -305,7 +308,7 @@ export default function Moto() {
       return Number.isFinite(parsed) ? parsed : fallback;
     };
     if (!newForm.alias.trim()) {
-      show("dá um apelido pra moto", "alert-circle");
+      show("Dê um apelido para a moto.", "alert-circle");
       return;
     }
     addVehicle({
@@ -316,7 +319,7 @@ export default function Moto() {
       fuelType: newForm.fuelType,
     });
     setNewOpen(false);
-    show("moto adicionada");
+    show("Moto adicionada.");
   };
 
   const openPart = (def: PartDef) => {
@@ -336,11 +339,11 @@ export default function Moto() {
     const last = parseAmount(draft.lastKm);
     const interval = parseAmount(draft.intervalKm);
     if (!Number.isFinite(last) || last < 0) {
-      show("km da última troca inválido", "alert-circle");
+      show("Km da última troca inválido.", "alert-circle");
       return;
     }
     if (!Number.isFinite(interval) || interval <= 0) {
-      show("intervalo inválido", "alert-circle");
+      show("Intervalo de troca inválido.", "alert-circle");
       return;
     }
     addPart(draft.def, {
@@ -350,7 +353,7 @@ export default function Moto() {
       intervalKm: Math.round(interval),
     });
     setDraft(null);
-    show("peça adicionada");
+    show("Peça adicionada.");
   };
 
   const openInst = () => {
@@ -369,11 +372,11 @@ export default function Moto() {
     const paid = parseAmount(instForm.paid);
     const day = parseAmount(instForm.day);
     if (!Number.isFinite(amount) || amount < 0) {
-      show("valor da parcela inválido", "alert-circle");
+      show("Valor da parcela inválido.", "alert-circle");
       return;
     }
     if (!Number.isFinite(total) || total <= 0) {
-      show("quantas parcelas no total?", "alert-circle");
+      show("Informe quantas parcelas no total.", "alert-circle");
       return;
     }
     updateVehicle({
@@ -383,7 +386,7 @@ export default function Moto() {
       installmentDay: Math.min(28, Math.max(1, Math.round(day || 10))),
     });
     setInstOpen(false);
-    show("parcela configurada");
+    show("Parcela configurada.");
   };
 
   const payInst = () => {
@@ -393,38 +396,52 @@ export default function Moto() {
     updateVehicle({ installmentPaid: paid, installmentLastPaid: month });
     show(
       paid >= vehicle.installmentTotal
-        ? "última parcela paga · moto quitada"
-        : `parcela paga · faltam ${vehicle.installmentTotal - paid}`
+        ? "Última parcela paga. Moto quitada."
+        : `Parcela paga. Faltam ${vehicle.installmentTotal - paid}.`
     );
   };
 
-  const confirmResetInst = () => {
-    Alert.alert(
-      "Zerar financiamento",
-      "Apaga valor da parcela, total, parcelas pagas e vencimento desta moto. Não dá pra desfazer.",
-      [
-        { text: "cancelar", style: "cancel" },
-        {
-          text: "zerar tudo",
-          style: "destructive",
-          onPress: () => {
-            resetInstallment();
-            show("financiamento zerado");
-          },
-        },
-      ]
-    );
+  const confirmResetInst = async () => {
+    const ok = await confirm({
+      title: "Zerar financiamento?",
+      message:
+        "Apaga valor da parcela, total, parcelas pagas e vencimento desta moto. Não dá para desfazer.",
+      confirmLabel: "Zerar tudo",
+      tone: "danger",
+      icon: "close-circle-outline",
+    });
+    if (!ok) return;
+    resetInstallment();
+    show("Financiamento zerado.");
+  };
+
+  const confirmRemoveVehicle = async () => {
+    const ok = await confirm({
+      title: "Apagar esta moto?",
+      message: `${vehicle.alias} · ${vehicle.model}. As peças dela saem junto. Turnos e viagens antigos continuam no histórico.`,
+      confirmLabel: "Apagar moto",
+      tone: "danger",
+      icon: "trash-outline",
+    });
+    if (!ok) return;
+    const done = removeVehicle(vehicle.id);
+    if (!done) {
+      show("Não consegui apagar: o app precisa de uma moto ativa.", "alert-circle");
+      return;
+    }
+    setEditOpen(false);
+    show("Moto apagada.");
   };
 
   const instBadge = !inst
-    ? "sem parcela"
+    ? "Sem parcela"
     : inst.overdue
-    ? "atrasada"
+    ? "Atrasada"
     : inst.dueToday
-    ? "vence hoje"
+    ? "Vence hoje"
     : inst.paidThisMonth
-    ? "paga este mês"
-    : `vence em ${inst.days}d`;
+    ? "Paga este mês"
+    : `Vence em ${inst.days}d`;
   const instTint = !inst
     ? c.muted
     : inst.overdue
@@ -477,7 +494,7 @@ export default function Moto() {
         <View style={{ marginTop: 14, gap: 7 }}>
           <Row>
             <T size={10.5} weight="semi" color={c.muted}>
-              óleo: {oil.since} km rodados
+              Óleo: {oil.since} km rodados
             </T>
             <T
               size={10.5}
@@ -485,8 +502,8 @@ export default function Moto() {
               color={oil.pct >= 1 ? c.red : oil.pct >= 0.8 ? c.amber : c.muted}
             >
               {oil.pct >= 1
-                ? "troca atrasada"
-                : `faltam ${Math.max(0, vehicle.oilInterval - oil.since)} km`}
+                ? "Troca atrasada"
+                : `Faltam ${Math.max(0, vehicle.oilInterval - oil.since)} km`}
             </T>
           </Row>
           <Bar
@@ -526,8 +543,8 @@ export default function Moto() {
             {inst.overdue || inst.dueToday ? (
               <T size={10.5} color={instTint} style={{ marginTop: 9 }}>
                 {inst.overdue
-                  ? "a parcela deste mês está atrasada. já pagou?"
-                  : "a parcela vence hoje. já pagou?"}
+                  ? "A parcela deste mês está atrasada. Já pagou?"
+                  : "A parcela vence hoje. Já pagou?"}
               </T>
             ) : null}
             <Row style={{ marginTop: 12, gap: 8 }}>
@@ -554,7 +571,7 @@ export default function Moto() {
                 icon="refresh-outline"
                 small
                 variant="danger"
-                onPress={confirmResetInst}
+                onPress={() => void confirmResetInst()}
                 style={{ flex: 1 }}
               />
             </Row>
@@ -562,7 +579,7 @@ export default function Moto() {
         ) : (
           <>
             <T size={11.5} color={c.muted} style={{ marginTop: 8, lineHeight: 17 }}>
-              coloca o valor, quantas parcelas faltam e o dia do vencimento. o app avisa e pergunta
+              Coloque o valor, quantas parcelas faltam e o dia do vencimento. O app avisa e pergunta
               se você já pagou.
             </T>
             <Btn
@@ -602,7 +619,7 @@ export default function Moto() {
                 />
               </Row>
               <T size={10} color={c.muted2} style={{ marginTop: 10 }}>
-                regra dos 70%: se o álcool custa até 70% da gasolina, compensa.
+                Regra dos 70%: se o álcool custa até 70% da gasolina, compensa.
               </T>
             </>
           ) : (
@@ -617,20 +634,20 @@ export default function Moto() {
                 />
               </Row>
               <T size={10} color={c.muted2} style={{ marginTop: 10 }}>
-                moto marcada como {fuelLabel}, então o comparativo fica desligado. dá pra mudar em
-                editar moto.
+                Moto configurada como {fuelLabel.toLowerCase()}, então o comparativo fica desligado.
+                Dá para mudar em “Editar moto”.
               </T>
             </>
           )}
           <Row style={{ marginTop: 12 }}>
             <View style={{ flex: 1, paddingRight: 10 }}>
               <T size={10.5} color={c.muted}>
-                média real nos abastecimentos
+                Média real nos abastecimentos
               </T>
               <T size={13} weight="semi" color={realStats.avgKmL > 0 ? c.accent : c.muted}>
                 {realStats.avgKmL > 0
                   ? `${realStats.avgKmL.toFixed(1).replace(".", ",")} km/l`
-                  : "ainda sem histórico"}
+                  : "Ainda sem histórico"}
               </T>
             </View>
             <Btn
@@ -670,7 +687,7 @@ export default function Moto() {
         visible={newOpen}
         onClose={() => setNewOpen(false)}
         title="Nova moto"
-        subtitle="escolhe o modelo e já vem com as peças certas"
+        subtitle="Escolha o modelo e já vem com as peças certas"
       >
         <VehicleFields form={newForm} setForm={setNewForm} />
         <Btn title="Adicionar moto" icon="add" onPress={saveNew} style={{ marginTop: 16 }} />
@@ -680,7 +697,7 @@ export default function Moto() {
         visible={editOpen}
         onClose={() => setEditOpen(false)}
         title="Editar moto"
-        subtitle="os números que fazem o cálculo do seu custo"
+        subtitle="Os números que fazem o cálculo do seu custo"
       >
         <View style={{ gap: 13 }}>
           <VehicleFields form={form} setForm={setForm} />
@@ -715,6 +732,18 @@ export default function Moto() {
             </View>
           </Row>
           <Btn title="Salvar" icon="checkmark" onPress={saveVehicle} />
+          {vehicles.length > 1 ? (
+            <Btn
+              title="Apagar esta moto"
+              icon="trash-outline"
+              variant="danger"
+              onPress={() => void confirmRemoveVehicle()}
+            />
+          ) : (
+            <T size={10} color={c.muted2} style={{ textAlign: "center" }}>
+              Para apagar esta moto, cadastre outra antes. O app precisa de uma moto ativa.
+            </T>
+          )}
         </View>
       </Sheet>
 
@@ -722,10 +751,10 @@ export default function Moto() {
         visible={partOpen}
         onClose={() => setPartOpen(false)}
         title="Adicionar peça"
-        subtitle="escolhe na lista — já vem com a média de troca"
+        subtitle="Escolha na lista — já vem com a média de troca"
       >
         {available.length === 0 ? (
-          <Empty text="todas as peças do catálogo já estão sendo acompanhadas." icon="checkmark-done-outline" />
+          <Empty text="Todas as peças do catálogo já estão sendo acompanhadas." icon="checkmark-done-outline" />
         ) : (
           <View style={{ gap: 8 }}>
             {available.map((def) => (
@@ -770,7 +799,7 @@ export default function Moto() {
         visible={!!draft}
         onClose={() => setDraft(null)}
         title={draft?.def.name ?? "Peça"}
-        subtitle="marca e medida são opcionais"
+        subtitle="Marca e medida são opcionais"
       >
         {draft ? (
           <View style={{ gap: 13 }}>
@@ -792,7 +821,7 @@ export default function Moto() {
               <Field
                 value={draft.brand}
                 onChangeText={(v) => setDraft({ ...draft, brand: v })}
-                placeholder="ou digite a marca"
+                placeholder="Ou digite a marca"
                 style={{ marginTop: 8 }}
               />
             </View>
@@ -818,7 +847,7 @@ export default function Moto() {
               label={draft.def.tire ? "Medida / modelo" : "Modelo / referência (opcional)"}
               value={draft.model}
               onChangeText={(v) => setDraft({ ...draft, model: v })}
-              placeholder={draft.def.tire ? "ex: 90/90-18" : "opcional"}
+              placeholder={draft.def.tire ? "Ex.: 90/90-18" : "Opcional"}
             />
             <Row style={{ gap: 10 }}>
               <View style={{ flex: 1 }}>
@@ -863,7 +892,7 @@ export default function Moto() {
         visible={instOpen}
         onClose={() => setInstOpen(false)}
         title="Parcela da moto"
-        subtitle="o app avisa antes e pergunta se você já pagou"
+        subtitle="O app avisa antes e pergunta se você já pagou"
       >
         <View style={{ gap: 13 }}>
           <Field
@@ -915,7 +944,7 @@ export default function Moto() {
             {[5, 10, 15, 20, 25].map((d) => (
               <Chip
                 key={d}
-                label={`dia ${d}`}
+                label={`Dia ${d}`}
                 active={instForm.day === String(d)}
                 onPress={() => setInstForm({ ...instForm, day: String(d) })}
                 small
@@ -923,7 +952,7 @@ export default function Moto() {
             ))}
           </Row>
           <T size={10} color={c.muted2}>
-            a cada mês pago, o app soma uma parcela e recalcula quantas faltam.
+            A cada mês pago, o app soma uma parcela e recalcula quantas faltam.
           </T>
           <Btn title="Salvar parcela" icon="checkmark" onPress={saveInst} />
         </View>

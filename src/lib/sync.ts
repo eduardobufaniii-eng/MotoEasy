@@ -167,8 +167,8 @@ const message = (e: unknown) => {
 /** manda o que mudou e traz o que mudou em outro aparelho. */
 export async function syncNow(db: SQLiteDatabase, userId: string): Promise<SyncResult> {
   const client = supabase;
-  if (!client) return { ok: false, error: "nuvem não configurada" };
-  if (!userId || userId === "local") return { ok: false, error: "modo local" };
+  if (!client) return { ok: false, error: "Nuvem não configurada." };
+  if (!userId || userId === "local") return { ok: false, error: "Modo local." };
 
   let pushed = 0;
   let pulled = 0;

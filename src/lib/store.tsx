@@ -33,6 +33,16 @@ import { useTheme } from "./theme";
 import { AUTO_CONFIRM_MS, clearPendingTrips, readPendingTrips, removePendingTrips } from "./tripWatch";
 
 type NewTx = { type: TxType; amount: number; tag: string; note?: string };
+
+/** Acha o gasto criado por um abastecimento antigo, sem vínculo salvo. */
+const fuelTxOf = (tx: Tx[], log: FuelLog) =>
+  tx.find(
+    (t) =>
+      t.tag === "Combustível" &&
+      Math.abs(t.amount - log.amount) < 0.01 &&
+      Math.abs(new Date(t.ts).getTime() - new Date(log.ts).getTime()) < 2 * 60 * 1000
+  );
+
 type NewVehicle = {
   alias: string;
   model: string;
@@ -48,10 +58,13 @@ type Ctx = {
   syncState: "idle" | "syncing" | "error" | "off";
   lastSync: string | null;
   syncNow: () => Promise<void>;
-  addTx: (input: NewTx) => { autoStarted: boolean };
+  addTx: (input: NewTx) => { autoStarted: boolean; txId: string | null };
   removeTx: (id: string) => void;
+  updateTx: (id: string, patch: Partial<Tx>) => void;
   beginShift: (source?: ShiftSource, app?: string) => boolean;
   stopShift: (kmEnd?: number) => Promise<Shift | null>;
+  updateShift: (id: string, patch: Partial<Shift>) => void;
+  removeShift: (id: string) => void;
   replacePart: (id: string) => void;
   addPart: (def: PartDef, extra?: { brand?: string; model?: string; lastKm?: number; intervalKm?: number }) => void;
   updatePart: (id: string, patch: Partial<Part>) => void;
@@ -60,6 +73,7 @@ type Ctx = {
   updateVehicle: (patch: Partial<Vehicle>) => void;
   setActiveVehicle: (id: string) => void;
   addVehicle: (input: NewVehicle) => string | null;
+  removeVehicle: (id: string) => boolean;
   setMode: (mode: ProfileMode) => void;
   resetInstallment: () => void;
   addBill: (input: { name: string; amount: number; dueDay: number }) => void;
@@ -74,10 +88,13 @@ type Ctx = {
     full: boolean;
     fuel: "gas" | "alc";
     note?: string;
+    txId?: string | null;
   }) => FuelLog;
   removeFuelLog: (id: string) => void;
+  updateFuelLog: (id: string, patch: Partial<FuelLog>) => void;
   addTrip: (trip: Trip) => void;
   confirmTrip: (id: string, status: "bike" | "other") => void;
+  updateTrip: (id: string, patch: Partial<Trip>) => void;
   removeTrip: (id: string) => void;
   syncTrips: () => Promise<void>;
   clearTx: (type?: "in" | "out") => Promise<void>;
@@ -197,7 +214,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
     // em vez de deixar a tela preta com spinner pra sempre
     const slow = setTimeout(() => {
       if (!alive || settled) return;
-      setLoadError("está demorando pra abrir seus dados. toque em tentar de novo.");
+      setLoadError("Está demorando para abrir seus dados. Toque em “Tentar de novo”.");
     }, 15_000);
 
     (async () => {
@@ -347,7 +364,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
       addTx: (input) => {
         const s = ref.current;
         const db = handle();
-        if (!s || !db) return { autoStarted: false };
+        if (!s || !db) return { autoStarted: false, txId: null };
         const tx: Tx = {
           id: uid(),
           type: input.type,
@@ -379,7 +396,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         commit(next);
         void repo.saveTx(db, tx);
         if (next.activeShift) void repo.saveActiveShift(db, next.activeShift);
-        return { autoStarted };
+        return { autoStarted, txId: tx.id };
       },
 
       removeTx: (id) => {
@@ -388,6 +405,16 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         if (!s || !db) return;
         commit({ ...s, tx: s.tx.filter((t) => t.id !== id) });
         void repo.deleteTxRow(db, id);
+      },
+
+      updateTx: (id, patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const tx = s.tx.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: nowIso() } : t));
+        commit({ ...s, tx });
+        const touched = tx.find((t) => t.id === id);
+        if (touched) void repo.saveTx(db, touched);
       },
 
       beginShift: (source: ShiftSource = "manual", app?: string) => {
@@ -418,6 +445,26 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
           return null;
         }
         return finishShift(new Date(), kmEnd);
+      },
+
+      updateShift: (id, patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const shifts = s.shifts.map((sh) =>
+          sh.id === id ? { ...sh, ...patch, updatedAt: nowIso() } : sh
+        );
+        commit({ ...s, shifts });
+        const touched = shifts.find((sh) => sh.id === id);
+        if (touched) void repo.saveShift(db, touched);
+      },
+
+      removeShift: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        commit({ ...s, shifts: s.shifts.filter((sh) => sh.id !== id) });
+        void repo.deleteShiftRow(db, id);
       },
 
       replacePart: (id) => {
@@ -528,6 +575,28 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         return id;
       },
 
+      removeVehicle: (id) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return false;
+        // a última moto não pode sair: o app precisa de uma ativa
+        if (s.vehicles.length <= 1) return false;
+        const gone = s.vehicles.find((v) => v.id === id);
+        if (!gone) return false;
+        const vehicles = s.vehicles.filter((v) => v.id !== id);
+        const activeVehicle = s.activeVehicle === id ? vehicles[0].id : s.activeVehicle;
+        const parts = s.parts.filter((p) => p.vehicleId !== id);
+        const removedParts = s.parts.filter((p) => p.vehicleId === id);
+        const activeShift =
+          s.activeShift?.vehicleId === id ? null : s.activeShift;
+        commit({ ...s, vehicles, parts, activeVehicle, activeShift });
+        void repo.deleteVehicleRow(db, id);
+        removedParts.forEach((p) => void repo.deletePartRow(db, p.id));
+        void repo.setMeta(db, "active_vehicle", activeVehicle);
+        if (s.activeShift?.vehicleId === id) void repo.saveActiveShift(db, null);
+        return true;
+      },
+
       setMode: (mode) => {
         const s = ref.current;
         const db = handle();
@@ -580,10 +649,25 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         const s = ref.current;
         const db = handle();
         if (!s || !db) return;
+        const bill = s.bills.find((b) => b.id === id);
+        if (!bill) return;
         const bills = s.bills.map((b) =>
           b.id === id ? { ...b, ...patch, updatedAt: nowIso() } : b
         );
-        commit({ ...s, bills });
+        // Conta já paga: o lançamento que ela gerou acompanha nome e valor.
+        let tx = s.tx;
+        const linked = bill.txId ? s.tx.find((t) => t.id === bill.txId) : undefined;
+        if (linked) {
+          const next: Tx = {
+            ...linked,
+            amount: patch.amount ?? linked.amount,
+            note: patch.name ?? linked.note,
+            updatedAt: nowIso(),
+          };
+          tx = s.tx.map((t) => (t.id === linked.id ? next : t));
+          void repo.saveTx(db, next);
+        }
+        commit({ ...s, bills, tx });
         void repo.saveBills(db, bills);
       },
 
@@ -591,8 +675,16 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         const s = ref.current;
         const db = handle();
         if (!s || !db) return;
+        const bill = s.bills.find((b) => b.id === id);
         const bills = s.bills.filter((b) => b.id !== id);
-        commit({ ...s, bills });
+        // Se a conta já foi paga, o gasto que ela criou sai junto.
+        const linked = bill?.txId ? s.tx.find((t) => t.id === bill.txId) : undefined;
+        commit({
+          ...s,
+          bills,
+          tx: linked ? s.tx.filter((t) => t.id !== linked.id) : s.tx,
+        });
+        if (linked) void repo.deleteTxRow(db, linked.id);
         void repo.saveBills(db, bills);
       },
 
@@ -649,6 +741,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
           full: input.full,
           fuel: input.fuel,
           note: input.note?.trim() || null,
+          txId: input.txId ?? null,
           updatedAt: nowIso(),
         };
         const s = ref.current;
@@ -665,8 +758,70 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         const s = ref.current;
         const db = handle();
         if (!s || !db) return;
+        const log = s.fuelLogs.find((l) => l.id === id);
         const fuelLogs = s.fuelLogs.filter((l) => l.id !== id);
-        commit({ ...s, fuelLogs });
+        // O gasto lançado junto com o abastecimento sai também.
+        const linked = log
+          ? ((log.txId ? s.tx.find((t) => t.id === log.txId) : undefined) ??
+            fuelTxOf(s.tx, log))
+          : undefined;
+        commit({
+          ...s,
+          fuelLogs,
+          tx: linked ? s.tx.filter((t) => t.id !== linked.id) : s.tx,
+        });
+        if (linked) void repo.deleteTxRow(db, linked.id);
+        void repo.saveFuelLogs(db, fuelLogs);
+      },
+
+      updateFuelLog: (id, patch) => {
+        const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const fuelLogs = s.fuelLogs.map((l) =>
+          l.id === id
+            ? {
+                ...l,
+                ...patch,
+                amount:
+                  patch.amount !== undefined
+                    ? Math.round(Math.max(0, patch.amount) * 100) / 100
+                    : l.amount,
+                liters: patch.liters !== undefined ? Math.max(0, patch.liters) : l.liters,
+                odometer:
+                  patch.odometer !== undefined
+                    ? Math.round(Math.max(0, patch.odometer))
+                    : l.odometer,
+                updatedAt: nowIso(),
+              }
+            : l
+        );
+        const updated = fuelLogs.find((l) => l.id === id);
+        let tx = s.tx;
+        if (updated) {
+          const linked =
+            (updated.txId ? s.tx.find((t) => t.id === updated.txId) : undefined) ??
+            fuelTxOf(s.tx, updated);
+          if (linked) {
+            const note = [
+              updated.liters > 0
+                ? `${String(updated.liters).replace(".", ",")} L`
+                : null,
+              updated.note || null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            const next: Tx = {
+              ...linked,
+              amount: updated.amount,
+              note: note || null,
+              updatedAt: nowIso(),
+            };
+            tx = s.tx.map((t) => (t.id === linked.id ? next : t));
+            void repo.saveTx(db, next);
+          }
+        }
+        commit({ ...s, fuelLogs, tx });
         void repo.saveFuelLogs(db, fuelLogs);
       },
 
@@ -718,8 +873,42 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         if (touched) void repo.saveVehicle(db, touched);
       },
 
-      removeTrip: (id) => {
+      updateTrip: (id, patch) => {
         const s = ref.current;
+        const db = handle();
+        if (!s || !db) return;
+        const current = s.trips.find((t) => t.id === id);
+        if (!current) return;
+        const trips = s.trips.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                ...patch,
+                km: patch.km !== undefined ? Math.max(0, Math.round(patch.km * 10) / 10) : t.km,
+                updatedAt: nowIso(),
+              }
+            : t
+        );
+        const updated = trips.find((t) => t.id === id)!;
+        // viagem de moto já somada: mantém o odômetro coerente com a correção
+        let vehicles = s.vehicles;
+        if (current.status === "bike" && updated.status === "bike" && updated.km !== current.km) {
+          const delta = updated.km - current.km;
+          vehicles = vehicles.map((v) =>
+            v.id === s.activeVehicle
+              ? { ...v, km: Math.max(0, Math.round(v.km + delta)), updatedAt: nowIso() }
+              : v
+          );
+        }
+        commit({ ...s, trips, vehicles });
+        void repo.saveTrips(db, trips);
+        if (vehicles !== s.vehicles) {
+          const touched = vehicles.find((v) => v.id === s.activeVehicle);
+          if (touched) void repo.saveVehicle(db, touched);
+        }
+      },
+
+      removeTrip: (id) => {        const s = ref.current;
         const db = handle();
         if (!s || !db) return;
         const gone = s.trips.find((t) => t.id === id);
@@ -803,7 +992,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
           }}
         >
           <Text style={{ color: c.text, fontSize: 15, fontWeight: "700", textAlign: "center" }}>
-            não consegui abrir seus dados
+            Não consegui abrir seus dados
           </Text>
           <Text style={{ color: c.muted, fontSize: 11.5, textAlign: "center", lineHeight: 17 }}>
             {loadError}
@@ -823,7 +1012,7 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
             })}
           >
             <Text style={{ color: "#06130B", fontSize: 12.5, fontWeight: "700" }}>
-              tentar de novo
+              Tentar de novo
             </Text>
           </Pressable>
         </View>

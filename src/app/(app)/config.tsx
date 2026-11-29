@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -20,6 +20,7 @@ import { useAuth } from "@/lib/auth";
 import { ACCENTS, useTheme, type AccentId } from "@/lib/theme";
 import { WAKE_PHRASES, type ProfileMode } from "@/lib/types";
 import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/Confirm";
 import { testReminder } from "@/lib/reminders";
 import { money } from "@/lib/format";
 import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
@@ -28,13 +29,13 @@ const MODES: { id: ProfileMode; title: string; desc: string; icon: keyof typeof 
   {
     id: "entregador",
     title: "Sou entregador",
-    desc: "vivo de corrida: turnos, ganhos por app, meta do dia e custo por km.",
+    desc: "Vivo de corrida: turnos, ganhos por app, meta do dia e custo por km.",
     icon: "bicycle",
   },
   {
     id: "pessoal",
     title: "Só cuido da minha moto",
-    desc: "sem corridas: combustível, contas do mês, parcela e manutenção.",
+    desc: "Sem corridas: combustível, contas do mês, parcela e manutenção.",
     icon: "home-outline",
   },
 ];
@@ -55,6 +56,7 @@ export default function Config() {
   } = useStore();
   const { session, signOut, configured } = useAuth();
   const { show } = useToast();
+  const { confirm, notify } = useConfirm();
 
   const mode = state.settings.mode ?? "entregador";
   const [tripOn, setTripOn] = useState(false);
@@ -66,7 +68,7 @@ export default function Config() {
 
   const toggleTrip = async (v: boolean) => {
     if (Platform.OS === "web") {
-      show("o GPS automático roda só no celular", "phone-portrait-outline");
+      show("O GPS automático roda só no celular.", "phone-portrait-outline");
       return;
     }
     setTripBusy(true);
@@ -74,65 +76,72 @@ export default function Config() {
       const r = await startTripWatch();
       setTripBusy(false);
       if (!r.ok) {
-        Alert.alert("Não deu pra ligar", r.error ?? "tenta de novo");
+        void notify({
+          title: "Não deu para ligar",
+          message: r.error ?? "Tente de novo.",
+          tone: "warning",
+          icon: "location-outline",
+        });
         return;
       }
       setTripOn(true);
       updateSettings({ tripTracking: true });
-      show("km automático ligado");
+      show("Km automático ligado.");
     } else {
       await stopTripWatch();
       setTripBusy(false);
       setTripOn(false);
       updateSettings({ tripTracking: false });
-      show("km automático desligado");
+      show("Km automático desligado.");
     }
   };
 
-  const changeMode = (next: ProfileMode) => {
+  const changeMode = async (next: ProfileMode) => {
     if (next === mode) return;
     const label = next === "entregador" ? "entregador" : "só cuido da moto";
-    Alert.alert("Mudar o jeito do app", `Agora o app fica no modo ${label}. Dá pra voltar quando quiser.`, [
-      { text: "cancelar", style: "cancel" },
-      {
-        text: "mudar",
-        onPress: () => {
-          setMode(next);
-          updateSettings({ mode: next, dailyGoal: next === "entregador" ? state.settings.dailyGoal || 200 : 0 });
-          show(`modo ${label}`);
-        },
-      },
-    ]);
+    const ok = await confirm({
+      title: "Mudar o jeito do app?",
+      message: `Agora o app fica no modo ${label}. Dá para voltar quando quiser.`,
+      confirmLabel: "Mudar",
+      icon: "swap-horizontal-outline",
+    });
+    if (!ok) return;
+    setMode(next);
+    updateSettings({
+      mode: next,
+      dailyGoal: next === "entregador" ? state.settings.dailyGoal || 200 : 0,
+    });
+    show(`Modo ${label}.`);
   };
 
-  const confirmResetInst = () => {
-    Alert.alert(
-      "Zerar financiamento",
-      "Apaga valor da parcela, total de parcelas, parcelas pagas e vencimento. Não dá pra desfazer.",
-      [
-        { text: "cancelar", style: "cancel" },
-        {
-          text: "zerar tudo",
-          style: "destructive",
-          onPress: () => {
-            resetInstallment();
-            show("financiamento zerado");
-          },
-        },
-      ]
-    );
+  const confirmResetInst = async () => {
+    const ok = await confirm({
+      title: "Zerar financiamento?",
+      message:
+        "Apaga valor da parcela, total de parcelas, parcelas pagas e vencimento. Não dá para desfazer.",
+      confirmLabel: "Zerar tudo",
+      tone: "danger",
+      icon: "close-circle-outline",
+    });
+    if (!ok) return;
+    resetInstallment();
+    show("Financiamento zerado.");
   };
 
-  const confirmSignOut = () => {
-    Alert.alert("Sair da conta", "Seus dados continuam salvos neste aparelho e na nuvem.", [
-      { text: "cancelar", style: "cancel" },
-      { text: "sair", style: "destructive", onPress: () => void signOut() },
-    ]);
+  const confirmSignOut = async () => {
+    const ok = await confirm({
+      title: "Sair da conta?",
+      message: "Seus dados continuam salvos neste aparelho e na nuvem.",
+      confirmLabel: "Sair",
+      tone: "danger",
+      icon: "log-out-outline",
+    });
+    if (ok) void signOut();
   };
 
   return (
     <Screen>
-      <PageHeader title="Configurações" subtitle="o app do seu jeito" />
+      <PageHeader title="Configurações" subtitle="O app do seu jeito" />
 
       <Card>
         <Label>Como você usa o app</Label>
@@ -142,7 +151,7 @@ export default function Config() {
             return (
               <Pressable
                 key={m.id}
-                onPress={() => changeMode(m.id)}
+                onPress={() => void changeMode(m.id)}
                 style={({ pressed }) => ({
                   flexDirection: "row",
                   alignItems: "center",
@@ -181,25 +190,25 @@ export default function Config() {
           })}
         </View>
         <T size={10} color={c.muted2} style={{ marginTop: 9, lineHeight: 15 }}>
-          trocar de modo não apaga nada: só muda o que aparece na tela inicial.
+          Trocar de modo não apaga nada: só muda o que aparece na tela inicial.
         </T>
       </Card>
 
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Km automático</Label>
-          <Badge text={tripOn ? "ligado" : "desligado"} color={tripOn ? c.accent : c.muted} />
+          <Badge text={tripOn ? "Ligado" : "Desligado"} color={tripOn ? c.accent : c.muted} />
         </Row>
         <Toggle
           label="Detectar viagens pelo GPS"
-          desc="conta seus km sem depender do Waze ou do Maps"
+          desc="Conta seus km sem depender do Waze ou do Maps"
           value={tripOn}
           onChange={(v) => void toggleTrip(v)}
           disabled={tripBusy}
         />
         <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
-          o app percebe quando você anda, fecha a viagem quando para e pergunta se foi de moto. só
-          soma no odômetro depois da sua confirmação — ou de 24h, pra não perder o km.
+          O app percebe quando você anda, fecha a viagem quando para e pergunta se foi de moto. Só
+          soma no odômetro depois da sua confirmação — ou de 24h, para não perder o km.
         </T>
         <Btn
           title="Ver viagens e confirmar km"
@@ -214,7 +223,7 @@ export default function Config() {
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Aparência</Label>
-          <Badge text={themeMode === "dark" ? "escuro" : "claro"} color={c.accent} />
+          <Badge text={themeMode === "dark" ? "Escuro" : "Claro"} color={c.accent} />
         </Row>
         <Row style={{ gap: 8, marginTop: 10, justifyContent: "flex-start" }}>
           <Chip label="Escuro" active={themeMode === "dark"} onPress={() => setThemeMode("dark")} small />
@@ -247,7 +256,7 @@ export default function Config() {
         <Divider style={{ marginVertical: 12 }} />
         <Toggle
           label="Letras maiores"
-          desc="aumenta os textos do app pra facilitar a leitura"
+          desc="Aumenta os textos do app para facilitar a leitura"
           value={large}
           onChange={(v) => {
             setLarge(v);
@@ -259,19 +268,19 @@ export default function Config() {
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Fala aí, chefe</Label>
-          <Badge text="mãos livres" color={c.blue} />
+          <Badge text="Mãos livres" color={c.blue} />
         </Row>
         <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
-          chama pelo nome e fala o comando sem apertar microfone. depois de 5 segundos de silêncio,
-          o app executa. funciona melhor com o app aberto.
+          Chame pelo nome e fale o comando sem apertar o microfone. Depois de 5 segundos de silêncio,
+          o app executa. Funciona melhor com o app aberto.
         </T>
         <Toggle
           label="Escutar o tempo todo"
-          desc="usa o microfone e gasta mais bateria"
+          desc="Usa o microfone e gasta mais bateria"
           value={state.settings.wakeWord}
           onChange={(v) => {
             updateSettings({ wakeWord: v });
-            show(v ? "pode chamar: “fala aí, chefe”" : "escuta desligada");
+            show(v ? "Pode chamar: “Fala aí, chefe”." : "Escuta desligada.");
           }}
         />
         <Label style={{ marginTop: 8 }}>Como quer ser chamado</Label>
@@ -287,8 +296,8 @@ export default function Config() {
           ))}
         </Row>
         <T size={10} color={c.muted2} style={{ marginTop: 8, lineHeight: 15 }}>
-          exemplos: “fala aí, chefe, ganhei 30 no ifood”, “fala aí, chefe, quanto sobrou hoje?”,
-          “fala aí, chefe, abre as contas”.
+          Exemplos: “Fala aí, chefe, ganhei 30 no iFood”, “Fala aí, chefe, quanto sobrou hoje?”,
+          “Fala aí, chefe, abre as contas”.
         </T>
       </Card>
 
@@ -296,14 +305,14 @@ export default function Config() {
         <Row>
           <Label>Parcela da moto</Label>
           <Badge
-            text={vehicle.installmentTotal > 0 ? `${vehicle.installmentPaid}/${vehicle.installmentTotal}` : "sem parcela"}
+            text={vehicle.installmentTotal > 0 ? `${vehicle.installmentPaid}/${vehicle.installmentTotal}` : "Sem parcela"}
             color={vehicle.installmentTotal > 0 ? c.amber : c.muted}
           />
         </Row>
         <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
           {vehicle.installmentTotal > 0
-            ? `parcela de ${money(vehicle.installmentAmount)} · vence dia ${vehicle.installmentDay}.`
-            : "nenhum financiamento configurado nessa moto."}
+            ? `Parcela de ${money(vehicle.installmentAmount)} · vence dia ${vehicle.installmentDay}.`
+            : "Nenhum financiamento configurado nesta moto."}
         </T>
         <Row style={{ gap: 8, marginTop: 12 }}>
           <Btn
@@ -320,7 +329,7 @@ export default function Config() {
             small
             variant="danger"
             disabled={vehicle.installmentTotal <= 0}
-            onPress={confirmResetInst}
+            onPress={() => void confirmResetInst()}
             style={{ flex: 1 }}
           />
         </Row>
@@ -329,10 +338,10 @@ export default function Config() {
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Ajuda</Label>
-          <Badge text="tutorial" color={c.accent} />
+          <Badge text="Tutorial" color={c.accent} />
         </Row>
         <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
-          pode rever o passo a passo quantas vezes quiser. ele explica cada menu com calma.
+          Pode rever o passo a passo quantas vezes quiser. Ele explica cada menu com calma.
         </T>
         <Btn
           title="Ver tutorial de novo"
@@ -350,7 +359,7 @@ export default function Config() {
             variant="ghost"
             onPress={async () => {
               const ok = await testReminder();
-              show(ok ? "notificação enviada" : "libera as notificações do app", "notifications-outline");
+              show(ok ? "Notificação enviada." : "Libere as notificações do app.", "notifications-outline");
             }}
             style={{ marginTop: 8 }}
           />
@@ -360,22 +369,22 @@ export default function Config() {
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Conta</Label>
-          <Badge text={configured ? "nuvem" : "local"} color={configured ? c.accent : c.amber} />
+          <Badge text={configured ? "Nuvem" : "Local"} color={configured ? c.accent : c.amber} />
         </Row>
         <T size={12} weight="semi" style={{ marginTop: 8 }} numberOfLines={1}>
-          {session?.email ?? "modo local"}
+          {session?.email ?? "Modo local"}
         </T>
         <T size={10.5} color={c.muted} style={{ marginTop: 3 }}>
           {syncState === "off"
-            ? "seus dados ficam só neste celular."
+            ? "Seus dados ficam só neste celular."
             : syncState === "error"
-            ? "sem conexão com a nuvem agora."
+            ? "Sem conexão com a nuvem agora."
             : lastSync
-            ? `sincronizado às ${new Date(lastSync).toLocaleTimeString("pt-BR", {
+            ? `Sincronizado às ${new Date(lastSync).toLocaleTimeString("pt-BR", {
                 hour: "2-digit",
                 minute: "2-digit",
               })}.`
-            : "sincroniza sozinho quando você lança algo."}
+            : "Sincroniza sozinho quando você lança algo."}
         </T>
         {syncState !== "off" ? (
           <Btn
@@ -393,17 +402,17 @@ export default function Config() {
           icon="log-out-outline"
           small
           variant="danger"
-          onPress={confirmSignOut}
+          onPress={() => void confirmSignOut()}
           style={{ marginTop: 8 }}
         />
       </Card>
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.3.0
+          No Corre! v0.3.1
         </T>
         <T size={9.5} color={c.muted2}>
-          feito pra quem roda — e pra quem só cuida da moto
+          Feito para quem roda — e para quem só cuida da moto
         </T>
       </View>
     </Screen>

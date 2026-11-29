@@ -6,6 +6,9 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
 export const money = (n: number) =>
   "R$ " + Math.abs(n).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** valor com sinal, pra quando o número pode ficar negativo (sobra/hora, saldo) */
+export const signedMoney = (n: number) => (n < 0 ? "−" : "") + money(n);
+
 export const moneyShort = (n: number) =>
   Math.abs(n) >= 1000
     ? "R$ " + (n / 1000).toFixed(1).replace(".", ",") + "k"

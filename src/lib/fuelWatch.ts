@@ -127,25 +127,28 @@ export async function isFuelWatchEnabled() {
 }
 
 export async function startFuelWatch(): Promise<{ ok: boolean; error?: string }> {
-  if (Platform.OS === "web") return { ok: false, error: "esse recurso roda só no celular" };
+  if (Platform.OS === "web") return { ok: false, error: "Esse recurso roda só no celular." };
   initFuelWatch();
 
   const fg = await Location.requestForegroundPermissionsAsync();
   if (fg.status !== "granted") {
-    return { ok: false, error: "preciso da sua localização pra saber que você parou no posto" };
+    return {
+      ok: false,
+      error: "Preciso da sua localização para saber quando você para no posto.",
+    };
   }
 
   const bg = await Location.requestBackgroundPermissionsAsync();
   if (bg.status !== "granted") {
     return {
       ok: false,
-      error: "liberei em “permitir o tempo todo” nas permissões de localização do app",
+      error: "Escolha “Permitir o tempo todo” nas permissões de localização do app.",
     };
   }
 
   const notif = await Notifications.requestPermissionsAsync();
   if (!notif.granted) {
-    return { ok: false, error: "preciso das notificações pra te avisar do abastecimento" };
+    return { ok: false, error: "Preciso das notificações para avisar sobre o abastecimento." };
   }
 
   await AsyncStorage.setItem(FUEL_ENABLED_KEY, "1");

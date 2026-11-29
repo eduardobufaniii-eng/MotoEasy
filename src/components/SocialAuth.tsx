@@ -78,14 +78,14 @@ export function SocialAuth({ onError }: { onError?: (msg: string | null) => void
             <Ionicons name={d.icon} size={19} color={d.iconColor} />
           )}
           <T size={13.5} weight="bold" color={d.fg}>
-            {busy === d.id ? "abrindo..." : d.label}
+            {busy === d.id ? "Abrindo..." : d.label}
           </T>
         </Pressable>
       ))}
       <Row style={{ gap: 10, marginTop: 7, marginBottom: 1 }}>
         <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
         <T size={10} color={c.muted2}>
-          ou com email
+          Ou com email
         </T>
         <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
       </Row>

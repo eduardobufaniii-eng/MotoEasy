@@ -18,6 +18,8 @@ const norm = (s: string) =>
 
 const brl = (n: number) => (n < 0 ? "−" : "") + money(n);
 
+const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
 const slug = (s: string) =>
   s
     .normalize("NFD")
@@ -124,19 +126,19 @@ export type AssistantReply = {
 };
 
 const HELP = [
-  "eu entendo frases curtas e compridas. exemplos:",
-  "• “ganhei 25 no ifood”",
-  "• “gastei 50 de gasolina”",
-  "• “abasteci 20 litros, 150 reais, odômetro 45200”",
-  "• “rodei 200 km hoje”",
-  "• “quanto gastei essa semana?”",
-  "• “quanto falta pra meta?”",
-  "• “qual minha média de combustível?”",
-  "• “quanto tenho de contas em aberto?”",
-  "• “quantos km rodei hoje?” / “abre as viagens”",
-  "• “procura pra mim acessórios da minha moto no Mercado Livre e na Shopee”",
-  "• “abre as contas” / “iniciar turno” / “encerrar turno”",
-  "• “como estão as peças?” / “quando vence a parcela?”",
+  "Eu entendo frases curtas e compridas. Exemplos:",
+  "• “Ganhei 25 no iFood”",
+  "• “Gastei 50 de gasolina”",
+  "• “Abasteci 20 litros, 150 reais, odômetro 45200”",
+  "• “Rodei 200 km hoje”",
+  "• “Quanto gastei essa semana?”",
+  "• “Quanto falta para a meta?”",
+  "• “Qual minha média de combustível?”",
+  "• “Quanto tenho de contas em aberto?”",
+  "• “Quantos km rodei hoje?” / “Abre as viagens”",
+  "• “Procura para mim acessórios da minha moto no Mercado Livre e na Shopee”",
+  "• “Abre as contas” / “Iniciar turno” / “Encerrar turno”",
+  "• “Como estão as peças?” / “Quando vence a parcela?”",
 ].join("\n");
 
 export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantReply> {
@@ -145,29 +147,29 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
   const { state, vehicle } = ctx;
   const today = dayStats(state);
 
-  if (!t) return { text: "fala ou escreve o que você quer." };
+  if (!t) return { text: "Fala ou escreve o que você quer." };
 
   // ---------- desfazer ----------
   if (/^(desfaz|desfazer|apaga o ultimo|apagar o ultimo|remove o ultimo|exclui o ultimo)/.test(t)) {
     const last = state.tx[0];
-    if (!last) return { text: "não tem lançamento pra desfazer.", tone: "info" };
+    if (!last) return { text: "Não tem lançamento para desfazer.", tone: "info" };
     ctx.removeTx(last.id);
     return {
-      text: `apaguei o último: ${last.tag} ${brl(last.amount)}.`,
+      text: `Apaguei o último: ${last.tag} ${brl(last.amount)}.`,
       tone: "ok",
     };
   }
 
   // ---------- turno ----------
   if (/(iniciar|comecar|comecei|abrir|abre|bora|inicia)\b.*turno|^turno$|^comecar$/.test(t)) {
-    if (state.activeShift) return { text: "já tem um turno rodando.", tone: "info" };
+    if (state.activeShift) return { text: "Já tem um turno rodando.", tone: "info" };
     const ok = ctx.beginShift();
     return ok
-      ? { text: "turno iniciado. bom corre." , tone: "ok" }
-      : { text: "não consegui iniciar o turno agora.", tone: "alert" };
+      ? { text: "Turno iniciado. Bom corre.", tone: "ok" }
+      : { text: "Não consegui iniciar o turno agora.", tone: "alert" };
   }
   if (/(encerrar|encerra|fechar|fecha|parar|para|parei)\b.*turno|^encerrar$/.test(t)) {
-    if (!state.activeShift) return { text: "nenhum turno em andamento.", tone: "info" };
+    if (!state.activeShift) return { text: "Nenhum turno em andamento.", tone: "info" };
     const shift = await ctx.stopShift();
     const next = shift
       ? { ...state, shifts: [shift, ...state.shifts], activeShift: null }
@@ -175,8 +177,8 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     const now = dayStats(next);
     return {
       text: shift
-        ? `turno fechado. hoje: ${brl(now.net)} de sobra em ${now.hours.toFixed(1)}h.`
-        : "turno encerrado. foi rápido demais pra registrar — não conta como turno.",
+        ? `Turno fechado. Hoje: ${brl(now.net)} de sobra em ${now.hours.toFixed(1)}h.`
+        : "Turno encerrado. Foi rápido demais para registrar — não conta como turno.",
       tone: "ok",
     };
   }
@@ -198,7 +200,7 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
       { re: /turno/, route: "/turnos", label: "os turnos" },
     ];
     const hit = routes.find((r) => r.re.test(t));
-    if (hit) return { text: `abrindo ${hit.label}.`, tone: "ok", route: hit.route };
+    if (hit) return { text: `Abrindo ${hit.label}.`, tone: "ok", route: hit.route };
   }
 
   // ---------- procurar peça/acessório ----------
@@ -228,7 +230,7 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     const ml = "https://lista.mercadolivre.com.br/" + slug(query);
     const shopee = "https://shopee.com.br/search?keyword=" + encodeURIComponent(query);
     return {
-      text: `achei estes atalhos pra “${query}”. toca num deles pra abrir a busca:`,
+      text: `Achei estes atalhos para “${query}”. Toque em um deles para abrir a busca:`,
       tone: "info",
       links: [
         { label: "Mercado Livre", url: ml },
@@ -258,16 +260,16 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
 
     if (state.trips.length === 0) {
       return {
-        text: "ainda não detectei nenhuma viagem. liga o “km automático” em Viagens e eu conto sozinho, sem Waze nem Maps.",
+        text: "Ainda não detectei nenhuma viagem. Ligue o “Km automático” em Viagens e eu conto sozinho, sem Waze nem Maps.",
         tone: "info",
         route: "/viagens",
       };
     }
     return {
       text:
-        `de moto: ${km(bikeToday)} km hoje e ${km(bikeMonth)} km neste mês.` +
+        `De moto: ${km(bikeToday)} km hoje e ${km(bikeMonth)} km neste mês.` +
         (pending.length > 0
-          ? `\n${pending.length} viagem${pending.length > 1 ? "s" : ""} esperando você confirmar.`
+          ? `\n${pending.length} viagem${pending.length > 1 ? "s" : ""} aguardando sua confirmação.`
           : ""),
       tone: "ok",
       route: "/viagens",
@@ -287,8 +289,8 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
       ctx.updateVehicle({ km });
       return {
         text: isDistance
-          ? `anotei ${Math.round(n)} km rodados. odômetro agora em ${km.toLocaleString("pt-BR")} km.`
-          : `odômetro atualizado pra ${km.toLocaleString("pt-BR")} km.`,
+          ? `Anotei ${Math.round(n)} km rodados. Odômetro agora em ${km.toLocaleString("pt-BR")} km.`
+          : `Odômetro atualizado para ${km.toLocaleString("pt-BR")} km.`,
         tone: "ok",
       };
     }
@@ -303,8 +305,8 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     return {
       text:
         next === "pessoal"
-          ? "pronto, modo pessoal: agora o painel foca em gastos, contas e manutenção."
-          : "pronto, modo entregador: turnos, ganhos e meta voltam pro painel.",
+          ? "Pronto, modo pessoal: agora o painel foca em gastos, contas e manutenção."
+          : "Pronto, modo entregador: turnos, ganhos e meta voltam para o painel.",
       tone: "ok",
     };
   }
@@ -315,16 +317,16 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     const open = state.bills.filter((b) => b.paidMonth !== month);
     if (state.bills.length === 0) {
       return {
-        text: "você ainda não cadastrou contas fixas. dá pra adicionar aluguel, água e luz em Contas.",
+        text: "Você ainda não cadastrou contas fixas. Dá para adicionar aluguel, água e luz em Contas.",
         tone: "info",
         route: "/contas",
       };
     }
-    if (open.length === 0) return { text: "todas as contas do mês já estão pagas. alívio.", tone: "ok" };
+    if (open.length === 0) return { text: "Todas as contas do mês já estão pagas. Alívio.", tone: "ok" };
     const total = open.reduce((a, b) => a + b.amount, 0);
     return {
       text:
-        `contas em aberto neste mês: ${money(total)}.\n` +
+        `Contas em aberto neste mês: ${money(total)}.\n` +
         open
           .slice(0, 5)
           .map((b) => `• ${b.name}: ${money(b.amount)} (dia ${b.dueDay})`)
@@ -341,14 +343,14 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     const any = fuelStats(state.fuelLogs);
     if (any.samples === 0) {
       return {
-        text: "ainda não tenho dois abastecimentos pra calcular a média. lança litros e odômetro no próximo.",
+        text: "Ainda não tenho dois abastecimentos para calcular a média. Lance litros e odômetro no próximo.",
         tone: "info",
         route: "/abastecer",
       };
     }
     const use = st.samples > 0 ? st : any;
     return {
-      text: `sua média é ${use.avgKmL.toFixed(1).replace(".", ",")} km/l, com ${use.samples} abastecimento${
+      text: `Sua média é ${use.avgKmL.toFixed(1).replace(".", ",")} km/l, com ${use.samples} abastecimento${
         use.samples > 1 ? "s" : ""
       } e custo de ${money(use.costPerKm)} por km.`,
       tone: "ok",
@@ -369,7 +371,7 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     const p = parseSpoken(raw);
     if (!p) {
       return {
-        text: "entendi que você quer lançar, mas não achei o valor. tenta “gastei 50 de gasolina”.",
+        text: "Entendi que você quer lançar, mas não achei o valor. Tente “Gastei 50 de gasolina”.",
         tone: "alert",
       };
     }
@@ -396,26 +398,26 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
       if (odo > vehicle.km) {
         const km = Math.round(odo);
         ctx.updateVehicle({ km });
-        detalhes.push(`km agora ${km.toLocaleString("pt-BR")}`);
+        detalhes.push(`Km agora ${km.toLocaleString("pt-BR")}`);
       }
     } else if (p.distance && p.distance > 0) {
       const km = Math.round(vehicle.km + p.distance);
       ctx.updateVehicle({ km });
-      detalhes.push(`odômetro agora ${km.toLocaleString("pt-BR")} km`);
+      detalhes.push(`Odômetro agora ${km.toLocaleString("pt-BR")} km`);
     } else if (p.odometer && p.odometer > vehicle.km) {
       const km = Math.round(p.odometer);
       ctx.updateVehicle({ km });
-      detalhes.push(`km agora ${km.toLocaleString("pt-BR")}`);
+      detalhes.push(`Km agora ${km.toLocaleString("pt-BR")}`);
     }
     const now = dayStats(state);
     const sinal = p.type === "in" ? "+" : "−";
     return {
       text:
-        `anotei: ${tag} ${sinal}${money(p.amount)}` +
+        `Anotei: ${tag} ${sinal}${money(p.amount)}` +
         (detalhes.length > 0 ? ` (${detalhes.join(" · ")})` : "") +
         "." +
-        (res.autoStarted ? " turno iniciado junto." : "") +
-        ` hoje você está ${brl(now.net + (p.type === "in" ? p.amount : -p.amount))}.`,
+        (res.autoStarted ? " Turno iniciado junto." : "") +
+        ` Hoje você está ${brl(now.net + (p.type === "in" ? p.amount : -p.amount))}.`,
       tone: "ok",
       undo: "ok",
     };
@@ -428,12 +430,12 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
   if (/meta/.test(t)) {
     const goal = state.settings.dailyGoal;
     const falta = Math.max(0, goal - today.net);
-    if (goal <= 0) return { text: "você ainda não definiu uma meta diária.", tone: "info" };
+    if (goal <= 0) return { text: "Você ainda não definiu uma meta diária.", tone: "info" };
     return {
       text:
         falta <= 0
-          ? `meta batida: ${brl(today.net)} de ${brl(goal)}. sobrou ${brl(today.net - goal)}.`
-          : `faltam ${brl(falta)} pra meta de ${brl(goal)}. você está em ${Math.round(
+          ? `Meta batida: ${brl(today.net)} de ${brl(goal)}. Sobrou ${brl(today.net - goal)}.`
+          : `Faltam ${brl(falta)} para a meta de ${brl(goal)}. Você está em ${Math.round(
               (today.net / goal) * 100
             )}%.`,
       tone: falta <= 0 ? "ok" : "info",
@@ -441,9 +443,9 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
   }
 
   if (/(por hora|a hora|hora)/.test(t) && /(ganho|sobra|rend|faz)/.test(t)) {
-    if (today.hours < 0.25) return { text: "ainda não tenho horas suficientes hoje.", tone: "info" };
+    if (today.hours < 0.25) return { text: "Ainda não tenho horas suficientes hoje.", tone: "info" };
     return {
-      text: `sua sobra por hora hoje é ${brl(today.net / today.hours)} (${today.hours.toFixed(
+      text: `Sua sobra por hora hoje é ${brl(today.net / today.hours)} (${today.hours.toFixed(
         1
       )}h rodadas).`,
       tone: "info",
@@ -451,9 +453,9 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
   }
 
   if (/(por km|ganho.?km|km rende)/.test(t)) {
-    if (today.km <= 0) return { text: "ainda não tenho km registrados hoje.", tone: "info" };
+    if (today.km <= 0) return { text: "Ainda não tenho km registrados hoje.", tone: "info" };
     return {
-      text: `seu ganho por km hoje é ${brl(today.gross / today.km)} (${today.km} km).`,
+      text: `Seu ganho por km hoje é ${brl(today.gross / today.km)} (${today.km} km).`,
       tone: "info",
     };
   }
@@ -462,8 +464,8 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     return {
       text:
         today.km > 0
-          ? `hoje você rodou ${today.km} km em ${today.hours.toFixed(1)}h.`
-          : `seu odômetro está em ${vehicle.km.toLocaleString("pt-BR")} km. hoje ainda não tem turno fechado.`,
+          ? `Hoje você rodou ${today.km} km em ${today.hours.toFixed(1)}h.`
+          : `Seu odômetro está em ${vehicle.km.toLocaleString("pt-BR")} km. Hoje ainda não tem turno fechado.`,
       tone: "info",
     };
   }
@@ -472,7 +474,7 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     const parts = state.parts.filter((x) => x.vehicleId === vehicle.id);
     if (parts.length === 0) {
       return {
-        text: "você ainda não acompanha nenhuma peça. vai em Moto → adicionar peça e escolhe na lista.",
+        text: "Você ainda não acompanha nenhuma peça. Vá em Moto → Adicionar peça e escolha na lista.",
         tone: "info",
       };
     }
@@ -488,24 +490,24 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
         alerts.find((y) => norm(y.x.name).split(" ").some((w) => t.includes(w) && w.length > 4));
       if (alvo) {
         ctx.replacePart(alvo.x.id);
-        return { text: `marquei “${alvo.x.name}” como trocada em ${vehicle.km} km.`, tone: "ok" };
+        return { text: `Marquei “${alvo.x.name}” como trocada em ${vehicle.km} km.`, tone: "ok" };
       }
     }
 
     if (alerts.length === 0) {
-      return { text: "tudo em dia nas peças. nenhuma perto da troca.", tone: "ok" };
+      return { text: "Tudo em dia nas peças. Nenhuma perto da troca.", tone: "ok" };
     }
     return {
       text:
-        "peças pedindo atenção:\n" +
+        "Peças pedindo atenção:\n" +
         alerts
           .slice(0, 4)
           .map(
             (y) =>
               `• ${y.x.name}: ${
                 y.st.status === "late"
-                  ? `atrasada há ${Math.abs(y.st.remaining).toLocaleString("pt-BR")} km`
-                  : `faltam ${y.st.remaining.toLocaleString("pt-BR")} km`
+                  ? `Atrasada há ${Math.abs(y.st.remaining).toLocaleString("pt-BR")} km`
+                  : `Faltam ${y.st.remaining.toLocaleString("pt-BR")} km`
               }`
           )
           .join("\n"),
@@ -515,13 +517,13 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
 
   if (/(parcela|financiamento|prestacao|vence|vencimento)/.test(t)) {
     const inst = installmentInfo(vehicle);
-    if (!inst) return { text: "não tem parcela configurada pra essa moto.", tone: "info" };
+    if (!inst) return { text: "Não tem parcela configurada para essa moto.", tone: "info" };
     return {
       text: inst.paidThisMonth
-        ? `parcela deste mês já paga. ${inst.paid} de ${inst.total} pagas, faltam ${inst.remaining}.`
+        ? `Parcela deste mês já paga. ${inst.paid} de ${inst.total} pagas, faltam ${inst.remaining}.`
         : inst.overdue
-        ? `parcela de ${money(inst.amount)} está atrasada (vencia dia ${inst.due.getDate()}).`
-        : `parcela de ${money(inst.amount)} vence dia ${inst.due.getDate()} (${inst.days} dia${
+        ? `Parcela de ${money(inst.amount)} está atrasada (vencia dia ${inst.due.getDate()}).`
+        : `Parcela de ${money(inst.amount)} vence dia ${inst.due.getDate()} (${inst.days} dia${
             inst.days === 1 ? "" : "s"
           }). ${inst.paid} de ${inst.total} pagas.`,
       tone: inst.overdue ? "alert" : "info",
@@ -530,9 +532,9 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
 
   if (/(onde|qual app|quem rendeu|rende mais)/.test(t)) {
     const top = topTags(state, p);
-    if (top.length === 0) return { text: `nenhum ganho ${p.label}.`, tone: "info" };
+    if (top.length === 0) return { text: `Nenhum ganho ${p.label}.`, tone: "info" };
     return {
-      text: `${p.label} rendeu mais:\n` + top.slice(0, 3).map(([n, v]) => `• ${n}: ${money(v)}`).join("\n"),
+      text: `${cap(p.label)} rendeu mais:\n` + top.slice(0, 3).map(([n, v]) => `• ${n}: ${money(v)}`).join("\n"),
       tone: "info",
     };
   }
@@ -543,8 +545,8 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     return {
       text:
         v > 0
-          ? `você gastou ${money(v)}${alvo} ${p.label}.`
-          : `nenhum gasto${alvo} ${p.label}.`,
+          ? `Você gastou ${money(v)}${alvo} ${p.label}.`
+          : `Nenhum gasto${alvo} ${p.label}.`,
       tone: "info",
     };
   }
@@ -554,8 +556,8 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     return {
       text:
         v > 0
-          ? `você ganhou ${money(v)} ${p.label}.`
-          : `nenhum ganho ${p.label}.`,
+          ? `Você ganhou ${money(v)} ${p.label}.`
+          : `Nenhum ganho ${p.label}.`,
       tone: "info",
     };
   }
@@ -564,14 +566,14 @@ export async function ask(input: string, ctx: AssistantCtx): Promise<AssistantRe
     const inc = sumTx(state, p, "in");
     const exp = sumTx(state, p, "out");
     return {
-      text: `${p.label}: ${money(inc)} de ganhos − ${money(exp)} de gastos = ${brl(inc - exp)}.`,
+      text: `${cap(p.label)}: ${money(inc)} de ganhos − ${money(exp)} de gastos = ${brl(inc - exp)}.`,
       tone: inc - exp >= 0 ? "ok" : "alert",
     };
   }
 
   if (/^(oi|ola|opa|eai|e ai|bom dia|boa tarde|boa noite)\b/.test(t)) {
     return {
-      text: `oi! hoje você está ${brl(today.net)}. quer lançar algo ou saber de alguma coisa?`,
+      text: `Oi! Hoje você está ${brl(today.net)}. Quer lançar algo ou saber de alguma coisa?`,
       tone: "info",
     };
   }

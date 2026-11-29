@@ -28,27 +28,27 @@ export default function Recuperar() {
 
   const send = async () => {
     setError(null);
-    if (!email.trim()) return setError("coloca seu email");
+    if (!email.trim()) return setError("Coloque seu email.");
     setBusy(true);
     const err = await requestRecovery(email);
     setBusy(false);
     if (err) setError(err);
     else {
       setStep("code");
-      show("código enviado pro seu email", "mail-outline");
+      show("Código enviado para o seu email.", "mail-outline");
     }
   };
 
   const confirm = async () => {
     setError(null);
-    if (code.trim().length < 6) return setError("o código tem 6 dígitos");
-    if (pass.length < 6) return setError("a nova senha precisa de pelo menos 6 caracteres");
+    if (code.trim().length < 6) return setError("O código tem 6 dígitos.");
+    if (pass.length < 6) return setError("A nova senha precisa ter pelo menos 6 caracteres.");
     setBusy(true);
     const err = await confirmRecovery(email, code, pass);
     setBusy(false);
     if (err) setError(err);
     else {
-      show("senha atualizada");
+      show("Senha atualizada.");
       setRecovery(false);
       router.replace("/");
     }
@@ -56,17 +56,17 @@ export default function Recuperar() {
 
   return (
     <AuthShell
-      title={step === "email" ? "recuperar acesso" : "código e nova senha"}
+      title={step === "email" ? "Recuperar acesso" : "Código e nova senha"}
       subtitle={
         step === "email"
-          ? "manda seu email que a gente envia um código de 6 dígitos."
-          : "cola o código que chegou no email e escolhe uma senha nova."
+          ? "Mande seu email que a gente envia um código de 6 dígitos."
+          : "Cole o código que chegou no email e escolha uma senha nova."
       }
       footer={
         <Row style={{ justifyContent: "center" }}>
           <Pressable onPress={() => router.replace("/entrar")} hitSlop={8}>
             <T size={12} weight="semi" color={c.muted}>
-              voltar pro login
+              Voltar para o login
             </T>
           </Pressable>
         </Row>
@@ -77,8 +77,8 @@ export default function Recuperar() {
           <Row style={{ alignItems: "flex-start" }}>
             <Ionicons name="cloud-offline-outline" size={18} color={c.amber} />
             <T size={11.5} color={c.muted} style={{ flex: 1, marginLeft: 8, lineHeight: 17 }}>
-              a recuperação de senha só funciona com a conta na nuvem (Supabase). no modo local os
-              dados ficam no aparelho e não existe senha.
+              A recuperação de senha só funciona com a conta na nuvem. No modo local, os dados
+              ficam no aparelho e não existe senha.
             </T>
           </Row>
         </Card>
@@ -88,7 +88,7 @@ export default function Recuperar() {
         label="Email"
         value={email}
         onChangeText={setEmail}
-        placeholder="voce@email.com"
+        placeholder="seu@email.com"
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
@@ -110,7 +110,7 @@ export default function Recuperar() {
             label="Nova senha"
             value={pass}
             onChangeText={setPass}
-            placeholder="mínimo 6 caracteres"
+            placeholder="Mínimo de 6 caracteres"
             secureTextEntry
             autoCapitalize="none"
             autoComplete="new-password"
@@ -149,7 +149,7 @@ export default function Recuperar() {
       {step === "code" ? (
         <Pressable onPress={send} hitSlop={8} style={{ alignSelf: "center" }}>
           <T size={11.5} weight="semi" color={c.muted}>
-            não chegou? reenviar código
+            Não chegou? Reenviar código
           </T>
         </Pressable>
       ) : null}

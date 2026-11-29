@@ -31,64 +31,64 @@ const TOUR: Record<ProfileMode, TourItem[]> = {
     {
       icon: "home-outline",
       title: "Painel",
-      desc: "quanto sobrou hoje, meta, horas e km. é a primeira coisa que você vê.",
+      desc: "Quanto sobrou hoje, meta, horas e km. É a primeira coisa que você vê.",
     },
     {
       icon: "time-outline",
       title: "Turnos",
-      desc: "começa e termina o turno pra calcular horas, km e ganho por hora.",
+      desc: "Começa e termina o turno para calcular horas, km e ganho por hora.",
     },
     {
       icon: "wallet-outline",
       title: "Grana",
-      desc: "lança ganhos por app e gastos. tudo separado por dia e por categoria.",
+      desc: "Lança ganhos por app e gastos. Tudo separado por dia e por categoria.",
     },
     {
       icon: "construct-outline",
       title: "Moto",
-      desc: "óleo, peças, parcela e combustível. o app avisa antes de vencer.",
+      desc: "Óleo, peças, parcela e combustível. O app avisa antes de vencer.",
     },
     {
       icon: "water-outline",
       title: "Combustível",
-      desc: "com litros e odômetro, o app calcula sua média real de km por litro.",
+      desc: "Com litros e odômetro, o app calcula sua média real de km por litro.",
     },
     {
       icon: "mic-outline",
       title: "Piloto e voz",
-      desc: "fala “ganhei 30 no ifood” ou “quanto sobrou hoje?” sem abrir menu.",
+      desc: "Fala “Ganhei 30 no iFood” ou “Quanto sobrou hoje?” sem abrir menu.",
     },
   ],
   pessoal: [
     {
       icon: "home-outline",
       title: "Meu mês",
-      desc: "quanto a moto custou no mês: combustível, contas, parcela e manutenção.",
+      desc: "Quanto a moto custou no mês: combustível, contas, parcela e manutenção.",
     },
     {
       icon: "receipt-outline",
       title: "Contas fixas",
-      desc: "aluguel, água, luz e internet com aviso no dia do vencimento.",
+      desc: "Aluguel, água, luz e internet com aviso no dia do vencimento.",
     },
     {
       icon: "water-outline",
       title: "Combustível",
-      desc: "lança cada abastecimento e vê a média real e o custo por km.",
+      desc: "Lança cada abastecimento e vê a média real e o custo por km.",
     },
     {
       icon: "construct-outline",
       title: "Moto",
-      desc: "peças, óleo e financiamento. o app avisa quando tá perto da troca.",
+      desc: "Peças, óleo e financiamento. O app avisa quando está perto da troca.",
     },
     {
       icon: "location-outline",
       title: "Perto de mim",
-      desc: "borracharia, oficina, posto e autopeças direto no mapa.",
+      desc: "Borracharia, oficina, posto e autopeças direto no mapa.",
     },
     {
       icon: "settings-outline",
       title: "Configurações",
-      desc: "muda tema, letras grandes, modo de uso e sai da conta quando quiser.",
+      desc: "Muda tema, letras grandes, modo de uso e sai da conta quando quiser.",
     },
   ],
 };
@@ -156,13 +156,13 @@ export default function BoasVindas() {
         {!replay ? (
           <Pressable onPress={() => finish(true)} hitSlop={8}>
             <T size={11} weight="semi" color={c.muted}>
-              pular
+              Pular
             </T>
           </Pressable>
         ) : (
           <Pressable onPress={() => router.back()} hitSlop={8}>
             <T size={11} weight="semi" color={c.muted}>
-              fechar
+              Fechar
             </T>
           </Pressable>
         )}
@@ -183,10 +183,10 @@ export default function BoasVindas() {
             <Ionicons name="bicycle" size={32} color={c.accent} />
           </View>
           <T size={30} weight="displayHeavy" style={{ letterSpacing: -1 }}>
-            bem-vindo ao{"\n"}No Corre!
+            Bem-vindo ao{"\n"}No Corre!
           </T>
           <T size={13} color={c.muted} style={{ lineHeight: 20 }}>
-            antes de começar, me conta uma coisa: você roda de entrega ou só quer cuidar da sua moto?
+            Antes de começar, me conta uma coisa: você roda de entrega ou só quer cuidar da sua moto?
           </T>
           <View style={{ gap: 10, marginTop: 4 }}>
             {(
@@ -195,13 +195,13 @@ export default function BoasVindas() {
                   id: "entregador" as ProfileMode,
                   icon: "bicycle" as const,
                   title: "Sou entregador",
-                  desc: "quero controlar corridas, turnos e ganhos.",
+                  desc: "Quero controlar corridas, turnos e ganhos.",
                 },
                 {
                   id: "pessoal" as ProfileMode,
                   icon: "home-outline" as const,
                   title: "Só cuido da minha moto",
-                  desc: "quero controlar gastos, contas e manutenção.",
+                  desc: "Quero controlar gastos, contas e manutenção.",
                 },
               ]
             ).map((m) => {
@@ -249,7 +249,7 @@ export default function BoasVindas() {
           </View>
           <Btn title="Continuar" icon="arrow-forward" onPress={() => setStep(1)} />
           <T size={10} color={c.muted2} style={{ textAlign: "center" }}>
-            dá pra mudar depois em Configurações.
+            Dá para mudar depois em Configurações.
           </T>
         </View>
       ) : null}
@@ -257,17 +257,17 @@ export default function BoasVindas() {
       {step === 1 ? (
         <View style={{ gap: 14 }}>
           <T size={26} weight="displayHeavy" style={{ letterSpacing: -0.8 }}>
-            agora, sua moto
+            Agora, sua moto
           </T>
           <T size={12.5} color={c.muted} style={{ lineHeight: 19 }}>
-            começa em branco de propósito: nada de moto pronta. preenche do seu jeito — se não
+            Começa em branco de propósito: nada de moto pronta. Preenche do seu jeito — se não
             souber algum dado, pode deixar em branco e ajustar depois.
           </T>
           <Field
             label="Apelido"
             value={alias}
             onChangeText={setAlias}
-            placeholder="ex: minha moto, trampo..."
+            placeholder="Ex.: minha moto, trampo..."
           />
           <View>
             <Label>Modelo</Label>
@@ -285,7 +285,7 @@ export default function BoasVindas() {
             <Field
               value={model}
               onChangeText={setModel}
-              placeholder="ou digite o modelo"
+              placeholder="Ou digite o modelo"
               style={{ marginTop: 8 }}
             />
           </View>
@@ -306,7 +306,7 @@ export default function BoasVindas() {
           <Btn title="Salvar e ver o tutorial" icon="arrow-forward" onPress={saveBike} />
           <Pressable onPress={() => setStep(2)} hitSlop={8} style={{ alignItems: "center" }}>
             <T size={11} color={c.muted2}>
-              deixa pra depois
+              Deixa para depois
             </T>
           </Pressable>
         </View>
@@ -315,12 +315,12 @@ export default function BoasVindas() {
       {step === 2 ? (
         <View style={{ gap: 12 }}>
           <T size={26} weight="displayHeavy" style={{ letterSpacing: -0.8 }}>
-            como o app funciona
+            Como o app funciona
           </T>
           <T size={12} color={c.muted} style={{ lineHeight: 18 }}>
             {mode === "entregador"
-              ? "o app é dividido em 5 abas. cada uma resolve uma parte do seu dia."
-              : "o app é dividido em 5 abas, pensadas pra cuidar da moto sem complicação."}
+              ? "O app é dividido em 5 abas. Cada uma resolve uma parte do seu dia."
+              : "O app é dividido em 5 abas, pensadas para cuidar da moto sem complicação."}
           </T>
           {TOUR[mode].map((t) => (
             <Card key={t.title}>
@@ -355,10 +355,10 @@ export default function BoasVindas() {
       {step === 3 ? (
         <View style={{ gap: 14 }}>
           <T size={26} weight="displayHeavy" style={{ letterSpacing: -0.8 }}>
-            um atalho esperto
+            Um atalho esperto
           </T>
           <T size={12.5} color={c.muted} style={{ lineHeight: 19 }}>
-            ligue a escuta e chame o app pelo nome. sem apertar microfone: fala o comando e, depois
+            Ligue a escuta e chame o app pelo nome. Sem apertar microfone: fala o comando e, depois
             de 5 segundos de silêncio, ele executa.
           </T>
           <Card tone="accent">
@@ -380,13 +380,13 @@ export default function BoasVindas() {
                   “Fala aí, chefe”
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2, lineHeight: 15 }}>
-                  exemplo: “fala aí, chefe, ganhei 25 no ifood”
+                  exemplo: “Fala aí, chefe, ganhei 25 no iFood”
                 </T>
               </View>
             </Row>
             <Toggle
               label="Ativar escuta"
-              desc="usa o microfone e gasta mais bateria"
+              desc="Usa o microfone e gasta mais bateria"
               value={state.settings.wakeWord}
               onChange={(v) => updateSettings({ wakeWord: v })}
             />
@@ -394,21 +394,21 @@ export default function BoasVindas() {
           <Card>
             <Label>Dica</Label>
             <T size={11.5} color={c.muted} style={{ marginTop: 6, lineHeight: 17 }}>
-              o microfone do topo do painel também funciona: toca, fala e toca de novo pra enviar.
-              dá pra escrever no Piloto se preferir.
+              O microfone do topo do painel também funciona: toca, fala e toca de novo para enviar.
+              Dá para escrever no Piloto se preferir.
             </T>
           </Card>
           <Btn title="Começar a usar" icon="checkmark" onPress={() => finish(true)} />
           <Pressable onPress={() => setStep(2)} hitSlop={8} style={{ alignItems: "center" }}>
             <T size={11} color={c.muted2}>
-              voltar
+              Voltar
             </T>
           </Pressable>
         </View>
       ) : null}
 
       <View style={{ alignItems: "center", marginTop: 24 }}>
-        <Badge text="passo a passo" color={c.muted} />
+        <Badge text="Passo a passo" color={c.muted} />
       </View>
     </Screen>
   );

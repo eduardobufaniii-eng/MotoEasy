@@ -24,11 +24,12 @@ import { Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from "@expo-google-
 import { ThemeProvider, useTheme } from "@/lib/theme";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { ToastProvider } from "@/components/Toast";
+import { ConfirmProvider } from "@/components/Confirm";
 import { initFuelWatch } from "@/lib/fuelWatch";
 import { initTripWatch } from "@/lib/tripWatch";
 import { StoreProvider, useStore } from "@/lib/store";
 
-// segura a splash nativa até o app estar pronto — evita o flash branco na abertura
+// Mantém a splash nativa até o app estar pronto — evita o flash branco na abertura
 if (Platform.OS !== "web") {
   void SplashScreen.preventAutoHideAsync().catch(() => {});
   SplashScreen.setOptions({ duration: 220, fade: true });
@@ -71,7 +72,7 @@ function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       }}
     >
       <Text style={{ color: "#EAF2EC", fontSize: 17, fontWeight: "700", textAlign: "center" }}>
-        essa tela deu um problema
+        Essa tela deu um problema
       </Text>
       <Text style={{ color: "#8FA79A", fontSize: 12, textAlign: "center", lineHeight: 18 }}>
         {error.message}
@@ -87,10 +88,10 @@ function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
           opacity: pressed ? 0.8 : 1,
         })}
       >
-        <Text style={{ color: "#06130B", fontSize: 13, fontWeight: "700" }}>tentar de novo</Text>
+        <Text style={{ color: "#06130B", fontSize: 13, fontWeight: "700" }}>Tentar de novo</Text>
       </Pressable>
       <Pressable onPress={voltar} hitSlop={8} style={{ padding: 8 }}>
-        <Text style={{ color: "#8FA79A", fontSize: 12 }}>voltar pro painel</Text>
+        <Text style={{ color: "#8FA79A", fontSize: 12 }}>Voltar ao painel</Text>
       </Pressable>
     </View>
   );
@@ -117,7 +118,7 @@ function FuelNotifier() {
 
   useEffect(() => {
     if (Platform.OS === "web") {
-      // no preview web não existe notificação nativa; gatilho só pra testar o fluxo
+      // No preview web não existe notificação nativa; gatilho só para testar o fluxo
       if (__DEV__) {
         (globalThis as any).__simulateFuelNotification = (station = "Posto Ipiranga") => {
           setPending({ key: `dev-${Date.now()}`, data: { kind: "fuel", station }, action: "" });
@@ -136,7 +137,7 @@ function FuelNotifier() {
     return () => sub.remove();
   }, [queue]);
 
-  // só navega quando a sessão já carregou e o stack existe (evita tela preta no cold start)
+  // Só navega quando a sessão já carregou e o stack existe (evita tela preta no cold start)
   useEffect(() => {
     if (loading || !pending || !session) return;
     if (!navState?.key) return;
@@ -149,7 +150,7 @@ function FuelNotifier() {
     try {
       void Notifications.clearLastNotificationResponseAsync().catch(() => {});
     } catch {
-      // no preview web esse módulo não existe
+      // No preview web esse módulo não existe
     }
 
     if (data.kind === "fuel") {
@@ -210,7 +211,7 @@ function Root() {
     if (!loading) void SplashScreen.hideAsync().catch(() => {});
   }, [loading]);
 
-  // rede de segurança: nunca deixa a splash presa
+  // Rede de segurança: nunca deixa a splash presa
   useEffect(() => {
     if (Platform.OS === "web") return;
     const t = setTimeout(() => void SplashScreen.hideAsync().catch(() => {}), 7000);
@@ -245,7 +246,7 @@ function Root() {
     </>
   );
 
-  // o store fica acima do stack inteiro: assim /abastecer (fora das abas) também tem dados
+  // O store fica acima do stack inteiro: assim /abastecer (fora das abas) também tem dados
   if (!session) return tree;
   return <StoreProvider userId={session.userId}>{tree}</StoreProvider>;
 }
@@ -271,7 +272,9 @@ export default function RootLayout() {
       <ThemeProvider>
         <AuthProvider>
           <ToastProvider>
-            <Root />
+            <ConfirmProvider>
+              <Root />
+            </ConfirmProvider>
           </ToastProvider>
         </AuthProvider>
       </ThemeProvider>

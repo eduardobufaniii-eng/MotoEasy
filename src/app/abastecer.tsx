@@ -33,7 +33,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       }}
     >
       <Text style={{ color: "#EAF2EC", fontSize: 17, fontWeight: "700", textAlign: "center" }}>
-        não consegui abrir o abastecimento
+        Não consegui abrir o abastecimento.
       </Text>
       <Text style={{ color: "#8FA79A", fontSize: 12, textAlign: "center", lineHeight: 18 }}>
         {error.message}
@@ -49,10 +49,10 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
           opacity: pressed ? 0.8 : 1,
         })}
       >
-        <Text style={{ color: "#06130B", fontSize: 13, fontWeight: "700" }}>tentar de novo</Text>
+        <Text style={{ color: "#06130B", fontSize: 13, fontWeight: "700" }}>Tentar de novo</Text>
       </Pressable>
       <Pressable onPress={voltar} hitSlop={8} style={{ padding: 8 }}>
-        <Text style={{ color: "#8FA79A", fontSize: 12 }}>fechar</Text>
+        <Text style={{ color: "#8FA79A", fontSize: 12 }}>Fechar</Text>
       </Pressable>
     </View>
   );
@@ -72,7 +72,7 @@ export default function AbastecerRoute() {
         }}
       >
         <ActivityIndicator color="#3DFF8B" />
-        <Text style={{ color: "#8FA79A", fontSize: 12 }}>abrindo abastecimento…</Text>
+        <Text style={{ color: "#8FA79A", fontSize: 12 }}>Abrindo abastecimento…</Text>
       </View>
     );
   }
@@ -144,7 +144,7 @@ function Abastecer() {
   const save = () => {
     const valueNow = parseAmount(amount);
     if (!Number.isFinite(valueNow) || valueNow <= 0) {
-      show("coloca o valor do abastecimento", "alert-circle");
+      show("Informe o valor do abastecimento.", "alert-circle");
       return;
     }
     const lNow = parseAmount(liters);
@@ -153,7 +153,7 @@ function Abastecer() {
     const touched = odo !== String(kmAtual);
     if (touched && Number.isFinite(odoNow) && odoNow > 0 && odoNow < kmAtual) {
       show(
-        `o odômetro não pode ser menor que ${num(kmAtual)} km. se trocou o painel, me avisa depois.`,
+        `O odômetro não pode ser menor que ${num(kmAtual)} km. Se você trocou o painel, me avise depois.`,
         "alert-circle"
       );
       return;
@@ -165,13 +165,13 @@ function Abastecer() {
 
     const note = [
       lNow > 0 ? `${lNow} L` : null,
-      Number.isFinite(distNow) && distNow > 0 ? `rodei ${Math.round(distNow)} km` : null,
+      Number.isFinite(distNow) && distNow > 0 ? `Rodei ${Math.round(distNow)} km` : null,
       station || null,
     ]
       .filter(Boolean)
       .join(" · ");
 
-    addTx({
+    const created = addTx({
       type: "out",
       amount: valueNow,
       tag: "Combustível",
@@ -188,6 +188,7 @@ function Abastecer() {
         full,
         fuel,
         note: station || undefined,
+        txId: created.txId,
       });
       const st = fuelStats([...state.fuelLogs, log], fuel);
       if (st.avgKmL > 0) {
@@ -201,8 +202,8 @@ function Abastecer() {
     close();
     show(
       lNow > 0
-        ? `abastecimento lançado · média ${previewStats.avgKmL > 0 ? previewStats.avgKmL.toFixed(1).replace(".", ",") + " km/l" : "calculando"}`
-        : "abastecimento lançado"
+        ? `Abastecimento lançado. Média ${previewStats.avgKmL > 0 ? previewStats.avgKmL.toFixed(1).replace(".", ",") + " km/l" : "calculando"}`
+        : "Abastecimento lançado."
     );
   };
 
@@ -219,12 +220,12 @@ function Abastecer() {
       <Card tone="accent">
         <Row>
           <View style={{ flex: 1 }}>
-            <Label>{station ? "você parou no" : "lançamento de"}</Label>
+            <Label>{station ? "Você parou no" : "Lançamento de"}</Label>
             <T size={20} weight="displayBold" style={{ marginTop: 3 }}>
               {station || "Combustível"}
             </T>
             <T size={10.5} color={c.muted} style={{ marginTop: 4 }}>
-              5 min parado aqui · o No Corre! perguntou se você abasteceu
+              5 min parado aqui. O No Corre! perguntou se você abasteceu.
             </T>
           </View>
           <Ionicons name="water" size={26} color={c.accent} />
@@ -235,14 +236,14 @@ function Abastecer() {
         <Row>
           <View style={{ flex: 1, paddingRight: 10 }}>
             <T size={12.5} weight="semi">
-              fala o abastecimento
+              Fale o abastecimento
             </T>
             <T size={10.5} color={c.muted} style={{ marginTop: 3, lineHeight: 15 }}>
               “abasteci 50 reais, 6 litros, 45 mil e trezentos km”
             </T>
           </View>
           <Btn
-            title={speech.listening ? "parar" : "falar"}
+            title={speech.listening ? "Parar" : "Falar"}
             icon={speech.listening ? "stop" : "mic"}
             small
             variant={speech.listening ? "soft" : "ghost"}
@@ -311,13 +312,13 @@ function Abastecer() {
           value={distance}
           onChangeText={setDistance}
           keyboardType="number-pad"
-          placeholder="ex: 200 — ou deixa em branco"
-          hint="se a trip do painel diz 200 km, coloca aqui: eu somo no odômetro sozinho."
+          placeholder="Ex.: 200 — ou deixe em branco"
+          hint="Se a trip do painel diz 200 km, coloque aqui: eu somo no odômetro sozinho."
         />
 
         <Toggle
           label="Completei o tanque"
-          desc="tanque cheio deixa a média de km/l precisa"
+          desc="Tanque cheio deixa a média de km/l precisa"
           value={full}
           onChange={setFull}
         />
@@ -325,7 +326,7 @@ function Abastecer() {
         <Card style={{ backgroundColor: c.panel2 }}>
           <Row>
             <T size={10.5} color={c.muted}>
-              preço por litro agora
+              Preço por litro agora
             </T>
             <T size={13} weight="bold" color={c.accent}>
               {Number.isFinite(value) && l > 0 ? money(value / l) + " / L" : "—"}
@@ -333,7 +334,7 @@ function Abastecer() {
           </Row>
           <Row style={{ marginTop: 8 }}>
             <T size={10.5} color={c.muted}>
-              odômetro depois de salvar
+              Odômetro depois de salvar
             </T>
             <T size={12} weight="semi">
               {num(targetOdo)} km
@@ -341,14 +342,14 @@ function Abastecer() {
           </Row>
           <Row style={{ marginTop: 8 }}>
             <T size={10.5} color={c.muted}>
-              média {fuel === "alc" ? "do álcool" : "da gasolina"}
+              Média {fuel === "alc" ? "do álcool" : "da gasolina"}
             </T>
             <T size={12} weight="semi" color={c.accent}>
               {previewStats.avgKmL > 0
                 ? `${previewStats.avgKmL.toFixed(1).replace(".", ",")} km/l`
                 : currentStats.avgKmL > 0
                 ? `${currentStats.avgKmL.toFixed(1).replace(".", ",")} km/l`
-                : "primeiro abastecimento"}
+                : "Primeiro abastecimento"}
             </T>
           </Row>
         </Card>

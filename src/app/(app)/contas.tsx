@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Badge,
@@ -17,6 +17,8 @@ import {
 } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
+import { useConfirm } from "@/components/Confirm";
+import { useToast } from "@/components/Toast";
 import { money, parseAmount } from "@/lib/format";
 import type { Bill } from "@/lib/types";
 
@@ -31,6 +33,8 @@ const COMMON = ["Aluguel", "Água", "Luz", "Internet", "Celular", "Parcela da mo
 export default function Contas() {
   const { state, addBill, updateBill, removeBill, payBill, unpayBill } = useStore();
   const { c } = useTheme();
+  const { confirm } = useConfirm();
+  const { show } = useToast();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Bill | null>(null);
   const [name, setName] = useState("");
@@ -68,19 +72,33 @@ export default function Contas() {
 
   const save = () => {
     const value = parseAmount(amount);
-    if (!name.trim()) return;
-    if (!Number.isFinite(value) || value <= 0) return;
+    if (!name.trim()) {
+      show("Dê um nome para a conta.", "alert-circle");
+      return;
+    }
+    if (!Number.isFinite(value) || value <= 0) {
+      show("Informe um valor válido.", "alert-circle");
+      return;
+    }
     const dueDay = Math.min(28, Math.max(1, Math.round(parseAmount(day) || 10)));
     if (editing) updateBill(editing.id, { name: name.trim(), amount: value, dueDay });
     else addBill({ name, amount: value, dueDay });
     setOpen(false);
+    show(editing ? "Conta atualizada." : "Conta adicionada.");
   };
 
-  const confirmRemove = (b: Bill) => {
-    Alert.alert("Apagar conta", `${b.name} · ${money(b.amount)}`, [
-      { text: "cancelar", style: "cancel" },
-      { text: "apagar", style: "destructive", onPress: () => removeBill(b.id) },
-    ]);
+  const confirmRemove = async (b: Bill) => {
+    const paid = b.paidMonth !== null && b.txId !== null;
+    const ok = await confirm({
+      title: "Apagar conta?",
+      message: paid
+        ? `${b.name} · ${money(b.amount)}. O gasto que ela lançou também sai da grana.`
+        : `${b.name} · ${money(b.amount)}`,
+      confirmLabel: "Apagar",
+      tone: "danger",
+      icon: "trash-outline",
+    });
+    if (ok) removeBill(b.id);
   };
 
   return (
@@ -113,10 +131,10 @@ export default function Contas() {
         </T>
         <Row style={{ marginTop: 10 }}>
           <T size={11} color={c.muted}>
-            pago {money(totalPaid)}
+            Pago {money(totalPaid)}
           </T>
           <T size={11} weight="semi" color={totalOpen > 0 ? c.amber : c.accent}>
-            falta {money(totalOpen)}
+            Falta {money(totalOpen)}
           </T>
         </Row>
       </Card>
@@ -124,7 +142,7 @@ export default function Contas() {
       {bills.length === 0 ? (
         <Card style={{ marginTop: 12 }}>
           <Empty
-            text="nenhuma conta fixa ainda. cadastra aluguel, água, luz e o app te lembra todo mês."
+            text="Nenhuma conta fixa ainda. Cadastre aluguel, água, luz e o app lembra todo mês."
             icon="receipt-outline"
           />
           <Btn title="Adicionar primeira conta" icon="add" onPress={openNew} />
@@ -144,10 +162,10 @@ export default function Contas() {
                           <T size={14} weight="semi">
                             {b.name}
                           </T>
-                          {late ? <Badge text="atrasada" color={c.red} /> : null}
+                          {late ? <Badge text="Atrasada" color={c.red} /> : null}
                         </Row>
                         <T size={11} color={c.muted} style={{ marginTop: 3 }}>
-                          vence dia {b.dueDay} · {money(b.amount)}
+                          Vence dia {b.dueDay} · {money(b.amount)}
                         </T>
                       </View>
                       <Btn
@@ -171,7 +189,7 @@ export default function Contas() {
                         icon="trash-outline"
                         small
                         variant="danger"
-                        onPress={() => confirmRemove(b)}
+                        onPress={() => void confirmRemove(b)}
                       />
                     </Row>
                   </Card>
@@ -191,7 +209,7 @@ export default function Contas() {
                         {b.name}
                       </T>
                       <T size={11} color={c.muted2} style={{ marginTop: 3 }}>
-                        {money(b.amount)} · paga
+                        {money(b.amount)} · Paga
                       </T>
                     </View>
                     <Btn
@@ -202,13 +220,29 @@ export default function Contas() {
                       onPress={() => unpayBill(b.id)}
                     />
                   </Row>
+                  <Row style={{ marginTop: 10, gap: 8, justifyContent: "flex-start" }}>
+                    <Btn
+                      title="Editar"
+                      icon="create-outline"
+                      small
+                      variant="ghost"
+                      onPress={() => openEdit(b)}
+                    />
+                    <Btn
+                      title="Apagar"
+                      icon="trash-outline"
+                      small
+                      variant="danger"
+                      onPress={() => void confirmRemove(b)}
+                    />
+                  </Row>
                 </Card>
               ))}
             </View>
           ) : null}
 
           <T size={10.5} color={c.muted2} style={{ marginTop: 16, lineHeight: 16 }}>
-            ao marcar “paguei”, o valor entra sozinho nos gastos do mês na categoria Contas. se
+            Ao marcar “Paguei”, o valor entra sozinho nos gastos do mês na categoria Contas. Se
             desfizer, o lançamento também sai.
           </T>
         </>
@@ -218,7 +252,7 @@ export default function Contas() {
         visible={open}
         onClose={() => setOpen(false)}
         title={editing ? "Editar conta" : "Nova conta fixa"}
-        subtitle="o app avisa todo mês no dia do vencimento"
+        subtitle="O app avisa todo mês no dia do vencimento"
       >
         <View style={{ gap: 13 }}>
           <View>
@@ -237,7 +271,7 @@ export default function Contas() {
             <Field
               value={name}
               onChangeText={setName}
-              placeholder="ex: aluguel"
+              placeholder="Ex.: aluguel"
               style={{ marginTop: 8 }}
             />
           </View>
@@ -260,7 +294,7 @@ export default function Contas() {
               {[5, 10, 15, 20, 25].map((d) => (
                 <Chip
                   key={d}
-                  label={`dia ${d}`}
+                  label={`Dia ${d}`}
                   active={day === String(d)}
                   onPress={() => setDay(String(d))}
                   small

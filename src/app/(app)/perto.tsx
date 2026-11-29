@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Location from "expo-location";
@@ -20,6 +20,7 @@ import {
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/Confirm";
 import { num, parseAmount } from "@/lib/format";
 import { nearbyFuelStations, type FuelStation } from "@/lib/geo";
 import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
@@ -38,28 +39,28 @@ const PLACES: Place[] = [
     label: "Borracharia",
     icon: "ellipse-outline",
     query: "borracharia de moto",
-    hint: "conserto de pneu e câmara",
+    hint: "Conserto de pneu e câmara",
   },
   {
     key: "oficina",
     label: "Oficina",
     icon: "construct-outline",
     query: "oficina de moto",
-    hint: "mecânica geral e revisão",
+    hint: "Mecânica geral e revisão",
   },
   {
     key: "posto",
     label: "Posto",
     icon: "water-outline",
     query: "posto de combustível",
-    hint: "gasolina, álcool e calibragem",
+    hint: "Gasolina, álcool e calibragem",
   },
   {
     key: "pecas",
     label: "Autopeças",
     icon: "pricetags-outline",
     query: "loja de peças para moto",
-    hint: "peças, óleo e acessórios",
+    hint: "Peças, óleo e acessórios",
   },
 ];
 
@@ -69,14 +70,14 @@ const EXTRAS: Place[] = [
     label: "Farmácia",
     icon: "medkit-outline",
     query: "farmácia",
-    hint: "pra qualquer imprevisto",
+    hint: "Para qualquer imprevisto",
   },
   {
     key: "mercado",
     label: "Mercado",
     icon: "cart-outline",
     query: "supermercado",
-    hint: "compras do dia",
+    hint: "Compras do dia",
   },
 ];
 
@@ -100,6 +101,7 @@ export default function Perto() {
   const router = useRouter();
   const { vehicle, updateVehicle } = useStore();
   const { show } = useToast();
+  const { notify } = useConfirm();
 
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "denied" | "error">("idle");
@@ -115,7 +117,7 @@ export default function Perto() {
 
   const toggleTrip = async (v: boolean) => {
     if (Platform.OS === "web") {
-      show("o GPS automático roda só no celular", "phone-portrait-outline");
+      show("O GPS automático roda só no celular.", "phone-portrait-outline");
       return;
     }
     setTripBusy(true);
@@ -123,16 +125,21 @@ export default function Perto() {
       const r = await startTripWatch();
       setTripBusy(false);
       if (!r.ok) {
-        Alert.alert("Não deu pra ligar", r.error ?? "tenta de novo");
+        void notify({
+          title: "Não deu para ligar",
+          message: r.error ?? "Tente de novo.",
+          tone: "warning",
+          icon: "location-outline",
+        });
         return;
       }
       setTripOn(true);
-      show("rastreamento de km ligado");
+      show("Rastreamento de km ligado.");
     } else {
       await stopTripWatch();
       setTripBusy(false);
       setTripOn(false);
-      show("rastreamento desligado");
+      show("Rastreamento desligado.");
     }
   };
 
@@ -167,43 +174,44 @@ export default function Perto() {
     try {
       const ok = await Linking.canOpenURL(url);
       if (!ok) {
-        show("não achei o app de mapas aqui", "map-outline");
+        show("Não achei o app de mapas aqui.", "map-outline");
         return;
       }
       await Linking.openURL(url);
     } catch {
-      show("não consegui abrir o mapa", "map-outline");
+      show("Não consegui abrir o mapa.", "map-outline");
     }
   };
 
   const applyDistance = () => {
     const km = parseAmount(distance);
     if (!Number.isFinite(km) || km <= 0) {
-      show("diz quantos km você rodou", "alert-circle");
+      show("Diga quantos km você rodou.", "alert-circle");
       return;
     }
     if (!bike) {
-      show("então não mexo no odômetro da moto", "information-circle-outline");
+      show("Então não mexo no odômetro da moto.", "information-circle-outline");
       setDistance("");
       return;
     }
     updateVehicle({ km: Math.round(vehicle.km + km) });
-    show(`odômetro atualizado: ${num(Math.round(vehicle.km + km))} km`);
+    show(`Odômetro atualizado: ${num(Math.round(vehicle.km + km))} km.`);
     setDistance("");
   };
 
   const confirmOtherVehicle = () => {
     if (bike) return;
-    Alert.alert(
-      "Rodou com outro veículo?",
-      "Aí eu não somo esses km no odômetro da moto, pra não estragar sua média de combustível.",
-      [{ text: "entendi" }]
-    );
+    void notify({
+      title: "Rodou com outro veículo?",
+      message:
+        "Aí eu não somo esses km no odômetro da moto, para não estragar sua média de combustível.",
+      icon: "car-outline",
+    });
   };
 
   return (
     <Screen>
-      <PageHeader title="Perto de mim" subtitle="borracharia, oficina, posto e peças" />
+      <PageHeader title="Perto de mim" subtitle="Borracharia, oficina, posto e peças" />
 
       <Card tone="accent">
         <Row>
@@ -211,14 +219,14 @@ export default function Perto() {
             <Label>Sua localização</Label>
             <T size={13} weight="semi" style={{ marginTop: 5 }}>
               {status === "ok"
-                ? "localizado — mapas abrem já perto de você"
+                ? "Localizado — os mapas abrem já perto de você"
                 : status === "loading"
-                ? "procurando seu GPS..."
+                ? "Procurando seu GPS..."
                 : status === "denied"
-                ? "libera a localização pra ficar mais preciso"
+                ? "Libere a localização para ficar mais preciso"
                 : status === "error"
-                ? "não consegui pegar o GPS"
-                : "toque pra localizar"}
+                ? "Não consegui pegar o GPS"
+                : "Toque para localizar"}
             </T>
             {coords ? (
               <T size={10} color={c.muted} style={{ marginTop: 3 }}>
@@ -233,24 +241,24 @@ export default function Perto() {
           )}
         </Row>
         <T size={10} color={c.muted} style={{ marginTop: 9, lineHeight: 15 }}>
-          os mapas mostram as opções mais próximas. o app não cobra nada e não fica rastreando você.
+          Os mapas mostram as opções mais próximas. O app não cobra nada e não fica rastreando você.
         </T>
       </Card>
 
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Km automático</Label>
-          <Badge text={tripOn ? "ligado" : "desligado"} color={tripOn ? c.accent : c.muted} />
+          <Badge text={tripOn ? "Ligado" : "Desligado"} color={tripOn ? c.accent : c.muted} />
         </Row>
         <Toggle
           label="Contar viagens sozinho"
-          desc="o GPS do celular detecta quando você anda e para"
+          desc="O GPS do celular detecta quando você anda e para"
           value={tripOn}
           onChange={(v) => void toggleTrip(v)}
           disabled={tripBusy}
         />
         <T size={10} color={c.muted} style={{ lineHeight: 15 }}>
-          nada de Waze ou Maps: o app usa o GPS do próprio celular. quando você para, ele pergunta
+          Nada de Waze ou Maps: o app usa o GPS do próprio celular. Quando você para, ele pergunta
           se a viagem foi de moto antes de somar no odômetro.
         </T>
         <Btn
@@ -302,7 +310,7 @@ export default function Perto() {
               <Row style={{ marginTop: 8, justifyContent: "flex-start", gap: 5 }}>
                 <Ionicons name="navigate-outline" size={12} color={c.accent} />
                 <T size={10} weight="semi" color={c.accent}>
-                  abrir mapa
+                  Abrir mapa
                 </T>
               </Row>
             </Pressable>
@@ -355,12 +363,12 @@ export default function Perto() {
       <Card style={{ marginTop: 18 }}>
         <Row>
           <Label>Odômetro com ajuda do GPS</Label>
-          <Badge text="moto" color={c.accent} />
+          <Badge text="Moto" color={c.accent} />
         </Row>
         <T size={11} color={c.muted} style={{ marginTop: 8, lineHeight: 17 }}>
-          Waze e Google Maps não emprestam o histórico de km pra outros apps. com o km automático
-          ligado, nem precisa colar nada: o app conta sozinho. se quiser somar um trecho na mão,
-          cola aqui.
+          Waze e Google Maps não emprestam o histórico de km para outros apps. Com o km automático
+          ligado, nem precisa colar nada: o app conta sozinho. Se quiser somar um trecho na mão,
+          coloque aqui.
         </T>
         <Row style={{ gap: 8, marginTop: 12 }}>
           <Chip label="Foi de moto" active={bike} onPress={() => setBike(true)} small />
@@ -373,13 +381,13 @@ export default function Perto() {
               value={distance}
               onChangeText={setDistance}
               keyboardType="number-pad"
-              placeholder="ex: 200"
+              placeholder="Ex.: 200"
             />
           </View>
           <Btn title="Somar" icon="add" small onPress={applyDistance} />
         </Row>
         <T size={10} color={c.muted2} style={{ marginTop: 8 }}>
-          odômetro atual: {num(vehicle.km)} km
+          Odômetro atual: {num(vehicle.km)} km
         </T>
       </Card>
 

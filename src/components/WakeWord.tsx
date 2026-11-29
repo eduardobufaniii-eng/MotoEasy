@@ -122,7 +122,7 @@ export function WakeWord() {
     if (!cmd) return;
     // para o microfone antes de abrir o chat, pra não disputar o áudio
     stop();
-    show("anotado", "flash");
+    show("Anotado", "flash");
     router.push({ pathname: "/bot", params: { q: cmd } });
   }, [clearSilence, resetArmed, router, show, stop]);
 
@@ -142,7 +142,7 @@ export function WakeWord() {
         armedRef.current = true;
         baseRef.current = "";
         commandRef.current = t.slice(end).trim();
-        show("te ouvindo…", "mic-outline");
+        show("Estou ouvindo…", "mic-outline");
       } else {
         const end = wakeEnd(t, phraseRef.current);
         const current = end >= 0 ? t.slice(end).trim() : t;

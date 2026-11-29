@@ -19,23 +19,23 @@ const LOCAL_KEY = "corre.local.session";
 
 const ptError = (message?: string) => {
   const m = (message ?? "").toLowerCase();
-  if (m.includes("invalid login")) return "email ou senha incorretos";
-  if (m.includes("email not confirmed")) return "confirme seu email antes de entrar";
+  if (m.includes("invalid login")) return "Email ou senha incorretos.";
+  if (m.includes("email not confirmed")) return "Confirme seu email antes de entrar.";
   if (m.includes("already registered") || m.includes("already been registered"))
-    return "esse email já tem conta";
-  if (m.includes("password should be")) return "a senha precisa de pelo menos 6 caracteres";
+    return "Esse email já tem conta.";
+  if (m.includes("password should be")) return "A senha precisa ter pelo menos 6 caracteres.";
   if (m.includes("rate limit") || m.includes("too many"))
-    return "muitas tentativas — espera um pouco e tenta de novo";
-  if (m.includes("invalid email")) return "email inválido";
+    return "Muitas tentativas. Espere um pouco e tente de novo.";
+  if (m.includes("invalid email")) return "Email inválido.";
   if (m.includes("token has expired") || m.includes("invalid token"))
-    return "código inválido ou expirado";
-  if (m.includes("network")) return "sem conexão — verifica a internet";
+    return "Código inválido ou expirado.";
+  if (m.includes("network")) return "Sem conexão. Verifique a internet.";
   if (m.includes("provider is not enabled") || m.includes("unsupported provider"))
-    return "esse login ainda não está ativado. usa email e senha por enquanto.";
+    return "Esse login ainda não está ativado. Use email e senha por enquanto.";
   if (m.includes("redirect_uri_mismatch") || m.includes("redirect url"))
-    return "o endereço de retorno do login não está liberado.";
-  if (m.includes("access_denied")) return "login cancelado";
-  return message || "algo deu errado, tenta de novo";
+    return "O endereço de retorno do login não está liberado.";
+  if (m.includes("access_denied")) return "Login cancelado.";
+  return message || "Algo deu errado. Tente de novo.";
 };
 
 type AuthCtx = {
@@ -102,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    if (!supabase) return "conta na nuvem não configurada — use o modo local";
+    if (!supabase) return "Conta na nuvem não configurada. Use o modo local.";
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
@@ -111,8 +111,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signInWithProvider = useCallback(async (provider: SocialProvider) => {
-    if (!supabase) return "conta na nuvem não configurada — use o modo local";
-    if (Platform.OS === "web") return "login social só no app instalado";
+    if (!supabase) return "Conta na nuvem não configurada. Use o modo local.";
+    if (Platform.OS === "web") return "O login social funciona só no app instalado.";
 
     const redirectTo = Linking.createURL("auth-callback");
     const { data, error } = await supabase.auth.signInWithOAuth({
@@ -120,7 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       options: { redirectTo, skipBrowserRedirect: true },
     });
     if (error) return ptError(error.message);
-    if (!data?.url) return "não consegui abrir o login";
+    if (!data?.url) return "Não consegui abrir o login.";
 
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
     if (result.type !== "success") return null;
@@ -132,18 +132,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       code = back.searchParams.get("code");
       description = back.searchParams.get("error_description");
     } catch {
-      return "não consegui ler a resposta do login";
+      return "Não consegui ler a resposta do login.";
     }
 
     if (description) return ptError(decodeURIComponent(description.replace(/\+/g, " ")));
-    if (!code) return "o login não voltou com o código. tenta de novo.";
+    if (!code) return "O login não voltou com o código. Tente de novo.";
 
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
     return exchangeError ? ptError(exchangeError.message) : null;
   }, []);
 
   const signUp = useCallback(async (email: string, password: string) => {
-    if (!supabase) return { error: "conta na nuvem não configurada — use o modo local" };
+    if (!supabase) return { error: "Conta na nuvem não configurada. Use o modo local." };
     const { data, error } = await supabase.auth.signUp({
       email: email.trim().toLowerCase(),
       password,
@@ -160,7 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const requestRecovery = useCallback(async (email: string) => {
-    if (!supabase) return "conta na nuvem não configurada";
+    if (!supabase) return "Conta na nuvem não configurada.";
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: "nocorre://recuperar",
     });
@@ -169,7 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const confirmRecovery = useCallback(
     async (email: string, token: string, password: string) => {
-      if (!supabase) return "conta na nuvem não configurada";
+      if (!supabase) return "Conta na nuvem não configurada.";
       const { error: vErr } = await supabase.auth.verifyOtp({
         email: email.trim().toLowerCase(),
         token: token.trim(),

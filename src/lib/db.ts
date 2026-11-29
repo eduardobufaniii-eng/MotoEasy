@@ -515,6 +515,14 @@ export async function saveVehicle(db: SQLite.SQLiteDatabase, v: Vehicle) {
   );
 }
 
+export async function deleteVehicleRow(db: SQLite.SQLiteDatabase, id: string) {
+  await db.runAsync(
+    "UPDATE vehicles SET deleted = 1, synced = 0, updated_at = ? WHERE id = ?",
+    new Date().toISOString(),
+    id
+  );
+}
+
 export async function saveActiveShift(
   db: SQLite.SQLiteDatabase,
   active: ActiveShift | null

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Platform, Pressable, Share, View } from "react-native";
+import { Platform, Pressable, Share, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -18,6 +18,7 @@ import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/Confirm";
 import {
   isFuelWatchEnabled,
   simulateFuelPrompt,
@@ -31,35 +32,35 @@ const PLANS = [
   {
     name: "Grátis",
     price: "R$ 0",
-    note: "pra sempre",
-    features: ["1 moto", "turnos e fechamento automático", "painel do dia e meta", "histórico de 30 dias"],
+    note: "Para sempre",
+    features: ["1 moto", "Turnos e fechamento automático", "Painel do dia e meta", "Histórico de 30 dias"],
     accent: false,
   },
   {
     name: "Pro",
-    price: "grátis agora",
-    note: "depois R$ 9,90/mês · R$ 79/ano",
+    price: "Grátis agora",
+    note: "Depois R$ 9,90/mês · R$ 79/ano",
     features: [
-      "motos ilimitadas",
-      "peças com alerta e sugestão de compra",
-      "gasolina x álcool e custo por km",
-      "relatórios de 12 meses",
-      "início automático por app",
-      "backup na nuvem",
+      "Motos ilimitadas",
+      "Peças com alerta e sugestão de compra",
+      "Gasolina x álcool e custo por km",
+      "Relatórios de 12 meses",
+      "Início automático por app",
+      "Backup na nuvem",
     ],
     accent: true,
   },
   {
     name: "Turbo",
-    price: "grátis agora",
-    note: "depois R$ 19,90/mês · R$ 169/ano",
+    price: "Grátis agora",
+    note: "Depois R$ 19,90/mês · R$ 169/ano",
     features: [
-      "tudo do Pro",
-      "ganhos por notificação (beta)",
-      "onde rende mais por horário e região",
-      "calculadora “aceito essa corrida?”",
-      "fechamento mensal pro MEI",
-      "suporte prioritário",
+      "Tudo do Pro",
+      "Ganhos por notificação (beta)",
+      "Onde rende mais por horário e região",
+      "Calculadora “Aceito essa corrida?”",
+      "Fechamento mensal para MEI",
+      "Suporte prioritário",
     ],
     accent: false,
   },
@@ -79,6 +80,7 @@ export default function Mais() {
   const { session, signOut, configured } = useAuth();
   const { c } = useTheme();
   const { show } = useToast();
+  const { confirm, notify } = useConfirm();
   const router = useRouter();
 
   const [fuelOn, setFuelOn] = useState(false);
@@ -94,15 +96,20 @@ export default function Mais() {
       const r = await startFuelWatch();
       setFuelBusy(false);
       if (!r.ok) {
-        Alert.alert("Não deu pra ligar", r.error ?? "tenta de novo");
+        void notify({
+          title: "Não deu para ligar",
+          message: r.error ?? "Tente de novo.",
+          tone: "warning",
+          icon: "location-outline",
+        });
         return;
       }
       setFuelOn(true);
-      show("aviso de abastecimento ligado");
+      show("Aviso de abastecimento ligado.");
     } else {
       await stopFuelWatch();
       setFuelOn(false);
-      show("aviso de abastecimento desligado");
+      show("Aviso de abastecimento desligado.");
     }
   };
 
@@ -123,60 +130,54 @@ export default function Mais() {
         message: [header, ...rows].join("\n"),
       });
     } catch {
-      show("não consegui abrir o compartilhamento", "alert-circle");
+      show("Não consegui abrir o compartilhamento.", "alert-circle");
     }
   };
 
-  const confirmWipe = () => {
-    Alert.alert(
-      "Apagar todos os dados",
-      "Isso apaga lançamentos, turnos, peças, contas fixas e abastecimentos deste aparelho. Não dá pra desfazer.",
-      [
-        { text: "cancelar", style: "cancel" },
-        {
-          text: "apagar tudo",
-          style: "destructive",
-          onPress: async () => {
-            await wipe();
-            show("dados apagados");
-          },
-        },
-      ]
-    );
+  const confirmWipe = async () => {
+    const ok = await confirm({
+      title: "Apagar todos os dados?",
+      message:
+        "Isso apaga lançamentos, turnos, peças, contas fixas, abastecimentos e viagens deste aparelho. Não dá para desfazer.",
+      confirmLabel: "Apagar tudo",
+      tone: "danger",
+      icon: "warning-outline",
+    });
+    if (!ok) return;
+    await wipe();
+    show("Dados apagados.");
   };
 
-  const confirmClear = (
-    title: string,
-    message: string,
-    run: () => Promise<void>
-  ) => {
-    Alert.alert(title, message, [
-      { text: "cancelar", style: "cancel" },
-      {
-        text: "apagar",
-        style: "destructive",
-        onPress: async () => {
-          await run();
-          show("limpo");
-        },
-      },
-    ]);
+  const confirmClear = async (title: string, message: string, run: () => Promise<void>) => {
+    const ok = await confirm({
+      title,
+      message,
+      confirmLabel: "Apagar",
+      tone: "danger",
+    });
+    if (!ok) return;
+    await run();
+    show("Dados apagados.");
   };
 
   const outCount = state.tx.filter((t) => t.type === "out").length;
   const inCount = state.tx.filter((t) => t.type === "in").length;
   const partsCount = state.parts.filter((p) => p.vehicleId === state.activeVehicle).length;
 
-  const confirmSignOut = () => {
-    Alert.alert("Sair da conta", "Seus dados continuam salvos.", [
-      { text: "cancelar", style: "cancel" },
-      { text: "sair", style: "destructive", onPress: () => void signOut() },
-    ]);
+  const confirmSignOut = async () => {
+    const ok = await confirm({
+      title: "Sair da conta?",
+      message: "Seus dados continuam salvos.",
+      confirmLabel: "Sair",
+      tone: "danger",
+      icon: "log-out-outline",
+    });
+    if (ok) void signOut();
   };
 
   return (
     <Screen>
-      <PageHeader title="Mais" subtitle="ajustes, planos e seus dados" />
+      <PageHeader title="Mais" subtitle="Ajustes, planos e seus dados" />
 
       <Pressable
         onPress={() => router.push("/bot")}
@@ -207,12 +208,12 @@ export default function Mais() {
         </View>
         <View style={{ flex: 1 }}>
           <T size={13} weight="displayBold">
-            piloto no corre
+            Piloto no corre
           </T>
           <T size={10.5} color={c.muted} style={{ marginTop: 2, lineHeight: 15 }}>
             {state.settings.mode === "pessoal"
-              ? "fala ou escreve: “gastei 80 de luz”, “quanto tenho de contas?”, “abre o combustível”."
-              : "fala ou escreve: “ganhei 25 no ifood”, “quanto gastei essa semana?”, “peças”."}
+              ? "Fale ou escreva: “Gastei 80 de luz”, “Quanto tenho de contas?”, “Abre o combustível”."
+              : "Fale ou escreva: “Ganhei 25 no iFood”, “Quanto gastei essa semana?”, “Peças”."}
           </T>
         </View>
         <Ionicons name="chevron-forward" size={17} color={c.accent} />
@@ -235,15 +236,15 @@ export default function Mais() {
             </View>
             <View>
               <T size={13} weight="semi" numberOfLines={1}>
-                {session?.email ?? "motoboy"}
+                {session?.email ?? "Motoboy"}
               </T>
               <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                {configured ? "conta na nuvem" : "modo local · só neste celular"}
+                {configured ? "Conta na nuvem" : "Modo local · só neste celular"}
               </T>
             </View>
           </View>
           <Badge
-            text={configured ? "sincronizado" : "local"}
+            text={configured ? "Sincronizado" : "Local"}
             color={configured ? c.accent : c.amber}
           />
         </Row>
@@ -255,31 +256,31 @@ export default function Mais() {
           {
             icon: "settings-outline" as const,
             title: "Configurações",
-            desc: "modo entregador/pessoal, tema, letras grandes, voz e conta",
+            desc: "Modo entregador ou pessoal, tema, letras grandes, voz e conta",
             route: "/config",
           },
           {
             icon: "receipt-outline" as const,
             title: "Contas fixas",
-            desc: "aluguel, água, luz e vencimentos do mês",
+            desc: "Aluguel, água, luz e vencimentos do mês",
             route: "/contas",
           },
           {
             icon: "water-outline" as const,
             title: "Combustível",
-            desc: "média real de km/l e histórico de abastecimentos",
+            desc: "Média real de km/l e histórico de abastecimentos",
             route: "/combustivel",
           },
           {
             icon: "location-outline" as const,
             title: "Perto de mim",
-            desc: "borracharia, oficina, posto e autopeças no mapa",
+            desc: "Borracharia, oficina, posto e autopeças no mapa",
             route: "/perto",
           },
           {
             icon: "navigate-outline" as const,
             title: "Viagens detectadas",
-            desc: "km que o GPS contou sozinho, pra confirmar",
+            desc: "Km que o GPS contou sozinho, para confirmar",
             route: "/viagens",
           },
         ].map((item, i) => (
@@ -324,7 +325,7 @@ export default function Mais() {
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Abastecimento automático</Label>
-          <Badge text="gps" color={c.blue} />
+          <Badge text="GPS" color={c.blue} />
         </Row>
         <Toggle
           label="Perguntar se abasteceu"
@@ -334,7 +335,7 @@ export default function Mais() {
           disabled={fuelBusy}
         />
         <T size={10} color={c.muted} style={{ lineHeight: 15 }}>
-          você toca na notificação e fala o valor, os litros e o km. funciona com o app fechado, mas
+          Você toca na notificação e fala o valor, os litros e o km. Funciona com o app fechado, mas
           precisa do app instalado (não roda no preview).
         </T>
         <Row style={{ gap: 8, marginTop: 10, justifyContent: "flex-start" }}>
@@ -345,11 +346,11 @@ export default function Mais() {
             variant="ghost"
             onPress={async () => {
               if (Platform.OS === "web") {
-                show("notificação só no celular", "phone-portrait-outline");
+                show("Notificação só no celular.", "phone-portrait-outline");
                 return;
               }
               await simulateFuelPrompt("Posto Ipiranga");
-              show("notificação enviada");
+              show("Notificação enviada.");
             }}
           />
           <Btn
@@ -365,10 +366,10 @@ export default function Mais() {
       <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Lembretes automáticos</Label>
-          <Badge text="de graça" color={c.accent} />
+          <Badge text="De graça" color={c.accent} />
         </Row>
         <T size={11} color={c.muted} style={{ marginTop: 8, lineHeight: 17 }}>
-          o app avisa sozinho quando uma peça tá perto da troca, quando a parcela da moto tá pra
+          O app avisa sozinho quando uma peça está perto da troca, quando a parcela da moto está para
           vencer e no dia do vencimento pergunta se você já pagou.
         </T>
         <Row style={{ gap: 8, marginTop: 12, justifyContent: "flex-start" }}>
@@ -379,12 +380,12 @@ export default function Mais() {
             variant="soft"
             onPress={async () => {
               if (Platform.OS === "web") {
-                show("notificação só no celular", "phone-portrait-outline");
+                show("Notificação só no celular.", "phone-portrait-outline");
                 return;
               }
               const ok = await testReminder();
               show(
-                ok ? "lembrete enviado" : "libera as notificações do app",
+                ok ? "Lembrete enviado." : "Libere as notificações do app.",
                 "notifications-outline"
               );
             }}
@@ -398,12 +399,12 @@ export default function Mais() {
           <Badge
             text={
               syncState === "off"
-                ? "só neste celular"
+                ? "Só neste celular"
                 : syncState === "syncing"
-                ? "sincronizando"
+                ? "Sincronizando"
                 : syncState === "error"
-                ? "sem conexão"
-                : "em dia"
+                ? "Sem conexão"
+                : "Em dia"
             }
             color={
               syncState === "error"
@@ -418,13 +419,13 @@ export default function Mais() {
         </Row>
         <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
           {syncState === "off"
-            ? "entre com uma conta pra levar seus dados pra outro celular."
+            ? "Entre com uma conta para levar seus dados para outro celular."
             : lastSync
-            ? `última sincronização às ${new Date(lastSync).toLocaleTimeString("pt-BR", {
+            ? `Última sincronização às ${new Date(lastSync).toLocaleTimeString("pt-BR", {
                 hour: "2-digit",
                 minute: "2-digit",
               })}.`
-            : "seus dados sobem sozinhos assim que você lança algo."}
+            : "Seus dados sobem sozinhos assim que você lança algo."}
         </T>
         {syncState !== "off" ? (
           <Btn
@@ -450,11 +451,11 @@ export default function Mais() {
                 Tudo liberado no começo
               </T>
               <T size={10.5} color={c.muted} style={{ marginTop: 4, lineHeight: 16 }}>
-                enquanto o app tá crescendo, todos os recursos são grátis. quando as assinaturas
+                enquanto o app está crescendo, todos os recursos são grátis. quando as assinaturas
                 entrarem, quem já usa continua com condição especial.
               </T>
             </View>
-            <Badge text="grátis" color={c.accent} />
+            <Badge text="Grátis" color={c.accent} />
           </Row>
         </Card>
         {PLANS.map((p) => (
@@ -469,7 +470,7 @@ export default function Mais() {
                   <T size={14} weight="displayBold">
                     {p.name}
                   </T>
-                  {p.accent ? <Badge text="recomendado" color={c.accent} /> : null}
+                  {p.accent ? <Badge text="Recomendado" color={c.accent} /> : null}
                 </Row>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
                   {p.note}
@@ -496,7 +497,7 @@ export default function Mais() {
           </Card>
         ))}
         <T size={10} color={c.muted2}>
-          sem cobrança por enquanto. quando as assinaturas entrarem, avisamos com antecedência — e
+          Sem cobrança por enquanto. Quando as assinaturas entrarem, avisamos com antecedência — e
           quem começou agora mantém desconto.
         </T>
       </View>
@@ -505,12 +506,12 @@ export default function Mais() {
         <Label>Seus dados</Label>
         <Row style={{ marginTop: 12, gap: 8 }}>
           <Btn title="Exportar CSV" icon="share-outline" small variant="ghost" onPress={exportCsv} style={{ flex: 1 }} />
-          <Btn title="Apagar tudo" icon="trash-outline" small variant="danger" onPress={confirmWipe} style={{ flex: 1 }} />
+          <Btn title="Apagar tudo" icon="trash-outline" small variant="danger" onPress={() => void confirmWipe()} style={{ flex: 1 }} />
         </Row>
         <Divider style={{ marginVertical: 12 }} />
         <Label>Limpar por categoria</Label>
         <T size={10.5} color={c.muted} style={{ marginTop: 6, lineHeight: 16 }}>
-          apaga só o que você escolher. sempre pede confirmação antes e não dá pra desfazer.
+          Apaga só o que você escolher. Sempre pede confirmação antes e não dá para desfazer.
         </T>
         <Row style={{ gap: 8, marginTop: 10, flexWrap: "wrap", justifyContent: "flex-start" }}>
           <Btn
@@ -520,7 +521,7 @@ export default function Mais() {
             variant="ghost"
             disabled={outCount === 0}
             onPress={() =>
-              confirmClear(
+              void confirmClear(
                 "Apagar gastos",
                 `Vai apagar ${outCount} lançamento${outCount === 1 ? "" : "s"} de gasto.`,
                 () => clearTx("out")
@@ -534,7 +535,7 @@ export default function Mais() {
             variant="ghost"
             disabled={inCount === 0}
             onPress={() =>
-              confirmClear(
+              void confirmClear(
                 "Apagar ganhos",
                 `Vai apagar ${inCount} lançamento${inCount === 1 ? "" : "s"} de ganho.`,
                 () => clearTx("in")
@@ -548,7 +549,7 @@ export default function Mais() {
             variant="ghost"
             disabled={state.shifts.length === 0 && !state.activeShift}
             onPress={() =>
-              confirmClear(
+              void confirmClear(
                 "Apagar turnos",
                 "Vai apagar o histórico de turnos e encerrar o turno em andamento, se tiver.",
                 clearShifts
@@ -562,7 +563,7 @@ export default function Mais() {
             variant="ghost"
             disabled={partsCount === 0}
             onPress={() =>
-              confirmClear(
+              void confirmClear(
                 "Apagar peças",
                 `Vai apagar ${partsCount} peça${partsCount === 1 ? "" : "s"} desta moto.`,
                 clearParts
@@ -581,16 +582,16 @@ export default function Mais() {
               total
             </T>
           </View>
-          <Btn title="Sair" icon="log-out-outline" small variant="ghost" onPress={confirmSignOut} />
+          <Btn title="Sair" icon="log-out-outline" small variant="ghost" onPress={() => void confirmSignOut()} />
         </Row>
       </Card>
 
       <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.3.0
+          No Corre! v0.3.1
         </T>
         <T size={9.5} color={c.muted2}>
-          feito pra quem roda — e pra quem só cuida da moto
+          Feito para quem roda — e para quem só cuida da moto
         </T>
       </View>
     </Screen>

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Linking, Pressable, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
@@ -19,6 +19,7 @@ import {
 import type { Part } from "@/lib/types";
 import { Badge, Bar, Btn, Card, Chip, Field, Label, Row, Sheet, T } from "./ui";
 import { useToast } from "./Toast";
+import { useConfirm } from "./Confirm";
 import { parseAmount } from "@/lib/format";
 
 function StoreBtn({
@@ -64,6 +65,7 @@ export function PartsCard({
   const { state, vehicle, replacePart, updatePart, removePart } = useStore();
   const { c } = useTheme();
   const { show } = useToast();
+  const { confirm } = useConfirm();
 
   const [editing, setEditing] = useState<Part | null>(null);
   const [brand, setBrand] = useState("");
@@ -81,7 +83,7 @@ export function PartsCard({
   const list = limit ? base.slice(0, limit) : base;
 
   const open = (url: string) => {
-    Linking.openURL(url).catch(() => show("não consegui abrir o link", "alert-circle"));
+    Linking.openURL(url).catch(() => show("Não consegui abrir o link.", "alert-circle"));
   };
 
   const openEdit = (p: Part) => {
@@ -97,11 +99,11 @@ export function PartsCard({
     const last = parseAmount(lastKm);
     const interval = parseAmount(intervalKm);
     if (!Number.isFinite(last) || last < 0) {
-      show("km da última troca inválido", "alert-circle");
+      show("Km da última troca inválido.", "alert-circle");
       return;
     }
     if (!Number.isFinite(interval) || interval <= 0) {
-      show("intervalo de troca inválido", "alert-circle");
+      show("Intervalo de troca inválido.", "alert-circle");
       return;
     }
     updatePart(editing.id, {
@@ -112,7 +114,7 @@ export function PartsCard({
       intervalKm: Math.round(interval),
     });
     setEditing(null);
-    show("peça atualizada");
+    show("Peça atualizada.");
   };
 
   if (onlyUrgent && urgent.length === 0) return null;
@@ -131,7 +133,7 @@ export function PartsCard({
           <Label>Peças e revisões</Label>
           {urgent.length > 0 ? (
             <Badge
-              text={`${urgent.length} pra trocar`}
+              text={`${urgent.length} para trocar`}
               color={urgent.some((x) => x.st.status === "late") ? c.red : c.amber}
             />
           ) : null}
@@ -139,7 +141,7 @@ export function PartsCard({
         {onSeeAll ? (
           <Pressable onPress={onSeeAll} hitSlop={8}>
             <T size={11} weight="semi" color={c.accent}>
-              ver todas
+              Ver todas
             </T>
           </Pressable>
         ) : null}
@@ -148,8 +150,8 @@ export function PartsCard({
       {list.length === 0 ? (
         <T size={12} color={c.muted} style={{ marginTop: 10, lineHeight: 18 }}>
           {onlyUrgent
-            ? "nenhuma peça acompanhada ainda."
-            : "nenhuma peça acompanhada. toca em “adicionar peça” e escolhe na lista — já vem com a média de troca."}
+            ? "Nenhuma peça acompanhada ainda."
+            : "Nenhuma peça acompanhada. Toque em “Adicionar peça” e escolha na lista — já vem com a média de troca."}
         </T>
       ) : (
         list.map(({ p, st }, i) => {
@@ -224,22 +226,19 @@ export function PartsCard({
                     </>
                   ) : null}
                   <Pressable
-                    onPress={() =>
-                      Alert.alert(
-                        "Troquei essa peça",
-                        `Marcar "${p.name}" como trocada agora, com ${vehicle.km.toLocaleString("pt-BR")} km?`,
-                        [
-                          { text: "cancelar", style: "cancel" },
-                          {
-                            text: "troquei",
-                            onPress: () => {
-                              replacePart(p.id);
-                              show("peça marcada como trocada");
-                            },
-                          },
-                        ]
-                      )
-                    }
+                    onPress={async () => {
+                      const ok = await confirm({
+                        title: "Troquei essa peça",
+                        message: `Marcar "${p.name}" como trocada agora, com ${vehicle.km.toLocaleString(
+                          "pt-BR"
+                        )} km?`,
+                        confirmLabel: "Troquei",
+                        icon: "checkmark-circle-outline",
+                      });
+                      if (!ok) return;
+                      replacePart(p.id);
+                      show("Peça marcada como trocada.");
+                    }}
                     hitSlop={6}
                     style={({ pressed }) => ({
                       marginLeft: "auto",
@@ -251,7 +250,7 @@ export function PartsCard({
                   >
                     <Ionicons name="checkmark-circle-outline" size={13} color={c.muted} />
                     <T size={10} weight="semi" color={c.muted}>
-                      troquei
+                      Troquei
                     </T>
                   </Pressable>
                 </Row>
@@ -260,7 +259,7 @@ export function PartsCard({
               {showLinks && urgentPart ? (
                 <Row style={{ marginTop: 8, justifyContent: "flex-start", gap: 10 }}>
                   <T size={9.5} color={c.muted2}>
-                    mais em conta:
+                    Mais em conta:
                   </T>
                   <Pressable onPress={() => open(budgetMercadoLivreUrl(p, vehicle))} hitSlop={6}>
                     <T size={9.5} weight="semi" color={c.accent}>
@@ -288,7 +287,7 @@ export function PartsCard({
         visible={!!editing}
         onClose={() => setEditing(null)}
         title="Editar peça"
-        subtitle="marca, medida e quilometragem"
+        subtitle="Marca, medida e quilometragem"
       >
         {editing ? (
           <View style={{ gap: 13 }}>
@@ -313,7 +312,7 @@ export function PartsCard({
               <Field
                 value={brand}
                 onChangeText={setBrand}
-                placeholder="ou digite a marca"
+                placeholder="Ou digite a marca"
                 style={{ marginTop: 8 }}
               />
             </View>
@@ -337,7 +336,7 @@ export function PartsCard({
               label={sizeChips.length > 0 ? "Medida / modelo" : "Modelo / referência"}
               value={model}
               onChangeText={setModel}
-              placeholder={editingDef?.tire ? "ex: 90/90-18" : "opcional"}
+              placeholder={editingDef?.tire ? "Ex.: 90/90-18" : "Opcional"}
             />
             <Row style={{ gap: 10 }}>
               <View style={{ flex: 1 }}>
@@ -359,14 +358,14 @@ export function PartsCard({
             </Row>
             {editingDef?.kmRange ? (
               <T size={10} color={c.muted2}>
-                média de troca: {editingDef.kmRange[0].toLocaleString("pt-BR")} a{" "}
+                Média de troca: {editingDef.kmRange[0].toLocaleString("pt-BR")} a{" "}
                 {editingDef.kmRange[1].toLocaleString("pt-BR")} km
               </T>
             ) : null}
             {partState(editing, vehicle.km).used > editing.intervalKm * 3 ? (
               <Card style={{ backgroundColor: c.panel2 }}>
                 <T size={10.5} color={c.muted} style={{ lineHeight: 16 }}>
-                  a contagem dessa peça tá muito atrasada. se você não lembra a última troca, pode
+                  A contagem dessa peça está muito atrasada. Se você não lembra a última troca, pode
                   recomeçar a contagem a partir do km de agora.
                 </T>
                 <Btn
@@ -375,25 +374,24 @@ export function PartsCard({
                   small
                   variant="ghost"
                   style={{ marginTop: 10 }}
-                  onPress={() => {
+                  onPress={async () => {
                     const id = editing.id;
-                    Alert.alert(
-                      "Recomeçar contagem",
-                      `Marcar "${editing.name}" como trocada agora, com ${vehicle.km.toLocaleString(
+                    const name = editing.name;
+                    const km = vehicle.km;
+                    // fecha a ficha antes de abrir o aviso: no iPhone não dá pra
+                    // empilhar duas janelas ao mesmo tempo
+                    setEditing(null);
+                    const ok = await confirm({
+                      title: "Recomeçar contagem",
+                      message: `Marcar "${name}" como trocada agora, com ${km.toLocaleString(
                         "pt-BR"
                       )} km?`,
-                      [
-                        { text: "cancelar", style: "cancel" },
-                        {
-                          text: "recomeçar",
-                          onPress: () => {
-                            updatePart(id, { lastKm: vehicle.km });
-                            setLastKm(String(vehicle.km));
-                            show("contagem recomeçada");
-                          },
-                        },
-                      ]
-                    );
+                      confirmLabel: "Recomeçar",
+                      icon: "refresh-outline",
+                    });
+                    if (!ok) return;
+                    updatePart(id, { lastKm: km });
+                    show("Contagem recomeçada.");
                   }}
                 />
               </Card>
@@ -404,13 +402,16 @@ export function PartsCard({
               icon="trash-outline"
               variant="danger"
               small
-              onPress={() => {
+              onPress={async () => {
                 const id = editing.id;
                 setEditing(null);
-                Alert.alert("Remover peça", "quer parar de acompanhar essa peça?", [
-                  { text: "cancelar", style: "cancel" },
-                  { text: "remover", style: "destructive", onPress: () => removePart(id) },
-                ]);
+                const ok = await confirm({
+                  title: "Remover peça",
+                  message: "Quer parar de acompanhar essa peça?",
+                  confirmLabel: "Remover",
+                  tone: "danger",
+                });
+                if (ok) removePart(id);
               }}
             />
           </View>

@@ -68,7 +68,7 @@ function init() {
   if (Platform.OS === "android") {
     void Notifications.setNotificationChannelAsync(CHANNEL, {
       name: "Lembretes",
-      description: "peças, parcelas e vencimentos",
+      description: "Peças, parcelas e vencimentos",
       importance: AndroidImportance.HIGH,
     });
   }
@@ -132,14 +132,14 @@ function partAlert(p: Part, km: number) {
       key: p.id,
       status: "late",
       title: `Peça atrasada: ${p.name}`,
-      body: `${name} passou ${Math.abs(st.remaining).toLocaleString("pt-BR")} km da troca. toque pra ver opções de compra.`,
+      body: `${name} passou ${Math.abs(st.remaining).toLocaleString("pt-BR")} km da troca. Toque para ver opções de compra.`,
     };
   }
   return {
     key: p.id,
     status: "soon",
     title: `Peça perto da troca: ${p.name}`,
-    body: `faltam ${st.remaining.toLocaleString("pt-BR")} km. já vale comprar e agendar a troca.`,
+    body: `Faltam ${st.remaining.toLocaleString("pt-BR")} km. Já vale comprar e agendar a troca.`,
   };
 }
 
@@ -208,7 +208,7 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
         await Notifications.scheduleNotificationAsync({
           content: {
             title: inst.overdue ? "Parcela da moto atrasada" : "Parcela da moto vence hoje",
-            body: `${money(inst.amount)} · ${inst.paid} de ${inst.total} pagas. você já pagou essa?`,
+            body: `${money(inst.amount)} · ${inst.paid} de ${inst.total} pagas. Você já pagou essa?`,
             data: { kind: "installment" },
             categoryIdentifier: "installment",
             ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
@@ -225,7 +225,7 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
         await schedule(
           {
             title: "Parcela da moto em 3 dias",
-            body: `${money(inst.amount)} vence dia ${inst.due.getDate()}. faltam ${inst.remaining} parcelas.`,
+            body: `${money(inst.amount)} vence dia ${inst.due.getDate()}. Faltam ${inst.remaining} parcelas.`,
             data: { kind: "installment" },
             categoryIdentifier: "installment",
             ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
@@ -241,7 +241,7 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
         await schedule(
           {
             title: "Parcela da moto vence hoje",
-            body: `${money(inst.amount)} · ${inst.paid} de ${inst.total} pagas. já pagou?`,
+            body: `${money(inst.amount)} · ${inst.paid} de ${inst.total} pagas. Já pagou?`,
             data: { kind: "installment" },
             categoryIdentifier: "installment",
             ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
@@ -283,7 +283,7 @@ export async function testReminder() {
   await Notifications.scheduleNotificationAsync({
     content: {
       title: "No Corre! de olho",
-      body: "assim você vai ser avisado quando uma peça ou parcela estiver chegando.",
+      body: "Assim você será avisado quando uma peça ou parcela estiver chegando.",
       data: { kind: "parts" },
       ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
     },

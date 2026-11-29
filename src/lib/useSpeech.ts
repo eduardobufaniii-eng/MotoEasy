@@ -22,16 +22,16 @@ const messageFor = (code?: string) => {
   switch (code) {
     case "not-allowed":
     case "service-not-allowed":
-      return "libera o microfone pra usar a voz";
+      return "Libere o microfone para usar a voz.";
     case "no-speech":
     case "speech-timeout":
-      return "não ouvi nada — tenta de novo";
+      return "Não ouvi nada. Tente de novo.";
     case "network":
-      return "a voz precisa de internet nesse aparelho";
+      return "A voz precisa de internet neste aparelho.";
     case "language-not-supported":
-      return "seu aparelho não tem reconhecimento em português";
+      return "Seu aparelho não tem reconhecimento em português.";
     default:
-      return "não consegui ouvir — pode digitar abaixo";
+      return "Não consegui ouvir. Você pode digitar abaixo.";
   }
 };
 
@@ -89,13 +89,13 @@ export function useSpeech() {
   const start = useCallback(async () => {
     const M = speechModule()?.ExpoSpeechRecognitionModule;
     if (!M) {
-      setError("reconhecimento de voz indisponível aqui — digite abaixo");
+      setError("Reconhecimento de voz indisponível aqui. Digite abaixo.");
       return;
     }
     try {
       const perm = await M.requestPermissionsAsync?.();
       if (perm && perm.granted === false) {
-        setError("libera o microfone pra usar a voz");
+        setError("Libere o microfone para usar a voz.");
         return;
       }
       finalRef.current = "";
@@ -110,7 +110,7 @@ export function useSpeech() {
       });
       setListening(true);
     } catch {
-      setError("não consegui abrir o microfone");
+      setError("Não consegui abrir o microfone.");
     }
   }, []);
 

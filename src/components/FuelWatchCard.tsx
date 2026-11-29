@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Platform, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, type StyleProp, type ViewStyle } from "react-native";
 import { useRouter } from "expo-router";
 import { Badge, Btn, Card, Label, Row, T, Toggle } from "./ui";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "./Toast";
+import { useConfirm } from "./Confirm";
 import {
   isFuelWatchEnabled,
   simulateFuelPrompt,
@@ -14,6 +15,7 @@ import {
 export function FuelWatchCard({ style }: { style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   const { show } = useToast();
+  const { notify } = useConfirm();
   const router = useRouter();
 
   const [on, setOn] = useState(false);
@@ -29,15 +31,20 @@ export function FuelWatchCard({ style }: { style?: StyleProp<ViewStyle> }) {
       const r = await startFuelWatch();
       setBusy(false);
       if (!r.ok) {
-        Alert.alert("Não deu pra ligar", r.error ?? "tenta de novo");
+        void notify({
+          title: "Não foi possível ligar",
+          message: r.error ?? "Tente de novo.",
+          tone: "warning",
+          icon: "location-outline",
+        });
         return;
       }
       setOn(true);
-      show("aviso de abastecimento ligado");
+      show("Aviso de abastecimento ligado");
     } else {
       await stopFuelWatch();
       setOn(false);
-      show("aviso de abastecimento desligado");
+      show("Aviso de abastecimento desligado.");
     }
   };
 
@@ -45,18 +52,18 @@ export function FuelWatchCard({ style }: { style?: StyleProp<ViewStyle> }) {
     <Card style={style}>
       <Row>
         <Label>Abastecimento automático</Label>
-        <Badge text="gps" color={c.blue} />
+        <Badge text="GPS" color={c.blue} />
       </Row>
       <Toggle
         label="Perguntar se abasteceu"
-        desc="5 min parado a menos de 150 m de um posto → notificação"
+        desc="Para 5 min a menos de 150 m de um posto e avisa"
         value={on}
         onChange={(v) => void toggle(v)}
         disabled={busy}
       />
       <T size={10} color={c.muted} style={{ lineHeight: 15 }}>
-        você toca na notificação e fala o valor, os litros e o km. funciona com o app fechado, mas
-        precisa do app instalado (não roda no preview).
+        Você toca na notificação e informa o valor, os litros e o km. Funciona com o app fechado,
+        mas precisa do app instalado (não roda no preview).
       </T>
       <Row style={{ gap: 8, marginTop: 10, justifyContent: "flex-start" }}>
         <Btn
@@ -66,11 +73,11 @@ export function FuelWatchCard({ style }: { style?: StyleProp<ViewStyle> }) {
           variant="ghost"
           onPress={async () => {
             if (Platform.OS === "web") {
-              show("notificação só no celular", "phone-portrait-outline");
+              show("Notificação só no celular", "phone-portrait-outline");
               return;
             }
             await simulateFuelPrompt("Posto Ipiranga");
-            show("notificação enviada");
+            show("Notificação enviada");
           }}
         />
         <Btn

@@ -10,7 +10,7 @@ import { useSpeech } from "@/lib/useSpeech";
 import { Btn, Card, Chip, F, Label, Sheet, T } from "./ui";
 import { useToast } from "./Toast";
 
-const EXAMPLES = ["ganhei 50 no ifood", "gastei 30 de gasolina", "recebi 120 na 99"];
+const EXAMPLES = ["Ganhei 50 no iFood", "Gastei 30 de gasolina", "Recebi 120 na 99"];
 
 export function VoiceSheet({
   visible,
@@ -83,18 +83,18 @@ export function VoiceSheet({
   const save = () => {
     const value = parseAmount(amount);
     if (!Number.isFinite(value) || value <= 0) {
-      show("fala ou digita um valor", "alert-circle");
+      show("Fale ou digite um valor.", "alert-circle");
       return;
     }
     const res = addTx({
       type: kind,
       amount: value,
       tag,
-      note: text.trim() ? `voz: ${text.trim()}`.slice(0, 80) : undefined,
+      note: text.trim() ? `Voz: ${text.trim()}`.slice(0, 80) : undefined,
     });
     if (odometer && odometer > 0) updateVehicle({ km: Math.round(odometer) });
     onClose();
-    show(res.autoStarted ? "lançado · turno iniciado" : "lançado");
+    show(res.autoStarted ? "Lançado · turno iniciado" : "Lançado");
   };
 
   return (
@@ -102,7 +102,7 @@ export function VoiceSheet({
       visible={visible}
       onClose={onClose}
       title="Falar um lançamento"
-      subtitle="fala natural: “ganhei 50 no ifood”"
+      subtitle="Fale naturalmente: “Ganhei 50 no iFood”"
     >
       <View style={{ gap: 16 }}>
         <View style={{ alignItems: "center", gap: 10 }}>
@@ -128,7 +128,7 @@ export function VoiceSheet({
             </Animated.View>
           </Pressable>
           <T size={11.5} weight="semi" color={speech.listening ? c.accent : c.muted}>
-            {speech.listening ? "ouvindo… toque pra parar" : "toque pra falar"}
+            {speech.listening ? "Ouvindo… Toque para parar." : "Toque para falar"}
           </T>
           {speech.error ? (
             <T size={10.5} color={c.amber} style={{ textAlign: "center", maxWidth: 260 }}>
@@ -137,14 +137,14 @@ export function VoiceSheet({
           ) : null}
           {!speech.available ? (
             <T size={10} color={c.muted2} style={{ textAlign: "center", maxWidth: 280 }}>
-              a voz precisa do app instalado. aqui dá pra digitar do mesmo jeito.
+              A voz precisa do app instalado. Aqui você pode digitar do mesmo jeito.
             </T>
           ) : null}
         </View>
 
         {text ? (
           <Card style={{ backgroundColor: c.panel2 }}>
-            <Label>você falou</Label>
+            <Label>Você falou</Label>
             <T size={13} style={{ marginTop: 5, lineHeight: 20 }}>
               “{text}”
             </T>
@@ -239,7 +239,7 @@ export function VoiceSheet({
         <Btn title="Lançar" icon="checkmark" onPress={save} />
 
         <View style={{ gap: 8 }}>
-          <Label>ou digite do seu jeito</Label>
+          <Label>Ou digite do seu jeito</Label>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <View
               style={{
@@ -254,7 +254,7 @@ export function VoiceSheet({
               <TextInput
                 value={manual}
                 onChangeText={setManual}
-                placeholder="ganhei 50 no ifood"
+                placeholder="Ganhei 50 no iFood"
                 placeholderTextColor={c.muted2}
                 selectionColor={c.accent}
                 onSubmitEditing={() => {
@@ -269,7 +269,7 @@ export function VoiceSheet({
               />
             </View>
             <Btn
-              title="usar"
+              title="Usar"
               small
               variant="ghost"
               onPress={() => {

@@ -39,7 +39,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Motor",
     intervalKm: 2000,
     kmRange: [1500, 3000],
-    note: "mineral 1.500–2.000 km · semissintético 2.500–3.000 km",
+    note: "Mineral 1.500–2.000 km · semissintético 2.500–3.000 km",
     brands: ["Motul", "Mobil", "Lubrax", "Castrol", "Ipiranga"],
     budgetBrands: ["Lubrax", "Ipiranga", "Br"],
     query: "óleo motor 10w30",
@@ -51,7 +51,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Motor",
     intervalKm: 6000,
     kmRange: [3000, 6000],
-    note: "troca junto com o óleo ou a cada 2 trocas",
+    note: "Troca junto com o óleo ou a cada 2 trocas",
     brands: ["Tecfil", "Mann", "Original Honda", "Original Yamaha"],
     budgetBrands: ["Tecfil", "Wega"],
     query: "filtro de óleo moto",
@@ -63,7 +63,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Transmissão",
     intervalKm: 20000,
     kmRange: [15000, 30000],
-    note: "com lubrificação em dia passa dos 25.000 km",
+    note: "Com lubrificação em dia, passa dos 25.000 km",
     brands: ["DID", "KMC", "Regina", "RK"],
     budgetBrands: ["KMC", "Regina"],
     query: "kit relação moto",
@@ -75,7 +75,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Freios",
     intervalKm: 12000,
     kmRange: [8000, 15000],
-    note: "motoboy urbano costuma trocar entre 8.000 e 15.000 km",
+    note: "Motoboy urbano costuma trocar entre 8.000 e 15.000 km",
     brands: ["Cobreq", "Fras-le", "Brembo", "Original"],
     budgetBrands: ["Cobreq", "Fras-le"],
     query: "pastilha de freio dianteira moto",
@@ -87,7 +87,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Freios",
     intervalKm: 15000,
     kmRange: [12000, 20000],
-    note: "freio traseiro costuma durar um pouco mais",
+    note: "O freio traseiro costuma durar um pouco mais",
     brands: ["Cobreq", "Fras-le", "Brembo", "Original"],
     budgetBrands: ["Cobreq", "Fras-le"],
     query: "pastilha de freio traseira moto",
@@ -99,7 +99,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Freios",
     intervalKm: 18000,
     kmRange: [15000, 25000],
-    note: "só para motos com freio a tambor",
+    note: "Só para motos com freio a tambor",
     brands: ["Cobreq", "Fras-le", "Original"],
     budgetBrands: ["Cobreq", "Fras-le"],
     query: "lona de freio traseira moto",
@@ -110,7 +110,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Pneus",
     intervalKm: 15000,
     kmRange: [10000, 20000],
-    note: "traseiro gasta mais rápido, principalmente em entrega",
+    note: "O traseiro gasta mais rápido, principalmente em entrega",
     brands: ["Pirelli", "Levorin", "Rinaldi", "Michelin", "Metzeler"],
     budgetBrands: ["Levorin", "Rinaldi", "Kenda"],
     tire: "rear",
@@ -123,7 +123,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Pneus",
     intervalKm: 20000,
     kmRange: [15000, 25000],
-    note: "dianteiro costuma durar mais que o traseiro",
+    note: "O dianteiro costuma durar mais que o traseiro",
     brands: ["Pirelli", "Levorin", "Rinaldi", "Michelin", "Metzeler"],
     budgetBrands: ["Levorin", "Rinaldi", "Kenda"],
     tire: "front",
@@ -136,7 +136,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Motor",
     intervalKm: 12000,
     kmRange: [10000, 12000],
-    note: "vela de irídio chega a 30.000 km",
+    note: "Vela de irídio chega a 30.000 km",
     brands: ["NGK", "Bosch", "Denso"],
     budgetBrands: ["NGK", "Bosch"],
     query: "vela de ignição moto",
@@ -148,7 +148,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Motor",
     intervalKm: 10000,
     kmRange: [6000, 12000],
-    note: "em cidade com muita poeira, troque antes",
+    note: "Em cidade com muita poeira, troque antes",
     brands: ["Tecfil", "Original Honda", "Original Yamaha"],
     budgetBrands: ["Tecfil", "Wega"],
     query: "filtro de ar moto",
@@ -160,7 +160,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Freios",
     intervalKm: 12000,
     kmRange: [10000, 20000],
-    note: "troque a cada 12.000 km ou 1 ano",
+    note: "Troque a cada 12.000 km ou 1 ano",
     brands: ["Bosch", "Motul", "Fras-le"],
     budgetBrands: ["Bosch", "Fras-le"],
     query: "fluido de freio moto dot 4",
@@ -171,7 +171,7 @@ export const PART_CATALOG: PartDef[] = [
     category: "Elétrica",
     intervalKm: 24000,
     kmRange: [20000, 30000],
-    note: "em média dura de 2 a 3 anos",
+    note: "Em média, dura de 2 a 3 anos",
     brands: ["Yuasa", "Moura", "Bosch", "Heliar"],
     budgetBrands: ["Moura", "Heliar"],
     query: "bateria moto",
@@ -231,9 +231,9 @@ export function partState(p: Part, km: number) {
 }
 
 export const statusLabel = (s: PartStatus, remaining: number) => {
-  if (s === "late") return `atrasada há ${Math.abs(remaining)} km`;
-  if (s === "soon") return `faltam ${remaining} km`;
-  return `faltam ${remaining} km`;
+  if (s === "late") return `Atrasada há ${Math.abs(remaining)} km`;
+  if (s === "soon") return `Faltam ${remaining} km`;
+  return `Faltam ${remaining} km`;
 };
 
 const slug = (s: string) =>

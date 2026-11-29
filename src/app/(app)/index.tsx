@@ -11,7 +11,7 @@ import { PartsCard } from "@/components/PartsCard";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { dayStats, monthStats } from "@/lib/stats";
-import { clamp, keyOf, money, num } from "@/lib/format";
+import { clamp, keyOf, money, num, signedMoney } from "@/lib/format";
 import { installmentInfo } from "@/lib/reminders";
 import type { TxType } from "@/lib/types";
 
@@ -119,7 +119,7 @@ export default function Painel() {
       : null;
 
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "bom dia" : hour < 18 ? "boa tarde" : "boa noite";
+  const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
   const dateLong = new Date().toLocaleDateString("pt-BR", {
     weekday: "long",
     day: "2-digit",
@@ -174,7 +174,7 @@ export default function Painel() {
             {money(month.exp)}
           </T>
           <T size={11.5} color={c.muted} style={{ marginTop: 2 }}>
-            {month.gross > 0 ? `${money(month.gross)} de entradas` : "sem entradas lançadas"}
+            {month.gross > 0 ? `${money(month.gross)} de entradas` : "Sem entradas lançadas."}
           </T>
           <Row style={{ marginTop: 16 }}>
             <View>
@@ -184,7 +184,7 @@ export default function Painel() {
               </T>
               {tripsToday > 0 ? (
                 <T size={9.5} color={c.muted} style={{ marginTop: 2 }}>
-                  hoje: {num(tripsToday)} km
+                  Hoje: {num(tripsToday)} km
                 </T>
               ) : null}
             </View>
@@ -215,7 +215,7 @@ export default function Painel() {
           <View style={{ marginTop: 16, gap: 7 }}>
             <Row>
               <T size={10.5} weight="semi" color={c.muted}>
-                meta de {money(goal)}
+                Meta de {money(goal)}
               </T>
               <T size={10.5} weight="bold" color={pct >= 1 ? c.accent : c.muted}>
                 {Math.round(Math.max(0, pct) * 100)}%
@@ -263,10 +263,12 @@ export default function Painel() {
           </View>
           <View style={{ flex: 1, paddingRight: 4 }}>
             <T size={13} weight="semi">
-              piloto
+              Piloto
             </T>
             <T size={10.5} color={c.muted} style={{ marginTop: 2 }} numberOfLines={1}>
-              {personal ? "fala ou escreve: “gastei 80 de luz”" : "fala ou escreve: “ganhei 25 no ifood”"}
+              {personal
+                ? "Fale ou escreva: “Gastei 80 de luz”"
+                : "Fale ou escreva: “Ganhei 25 no iFood”"}
             </T>
           </View>
         </Pressable>
@@ -299,14 +301,14 @@ export default function Painel() {
             <Quick
               icon="water"
               title="Abastecer"
-              hint="litros e km"
+              hint="Litros e km"
               tint={c.amber}
               onPress={() => router.push("/abastecer")}
             />
             <Quick
               icon="receipt"
               title="Contas"
-              hint="aluguel, água, luz"
+              hint="Aluguel, água e luz"
               tint={c.blue}
               onPress={() => router.push("/contas")}
             />
@@ -316,14 +318,14 @@ export default function Painel() {
             <Quick
               icon="arrow-down"
               title="Ganhei"
-              hint="lançar corrida"
+              hint="Lançar corrida"
               tint={c.accent}
               onPress={() => setSheet("in")}
             />
             <Quick
               icon="arrow-up"
               title="Gastei"
-              hint="lançar gasto"
+              hint="Lançar gasto"
               tint={c.red}
               onPress={() => setSheet("out")}
             />
@@ -336,14 +338,14 @@ export default function Painel() {
           <Quick
             icon="arrow-up"
             title="Gastei"
-            hint="lançar gasto"
+            hint="Lançar gasto"
             tint={c.red}
             onPress={() => setSheet("out")}
           />
           <Quick
             icon="location"
             title="Perto"
-            hint="oficina e posto"
+            hint="Oficina e posto"
             tint={c.violet}
             onPress={() => router.push("/perto")}
           />
@@ -368,7 +370,7 @@ export default function Painel() {
             <Stat k="Km" v={num(day.km)} />
           </Row>
           <Row style={{ gap: 9, marginTop: 9 }}>
-            <Stat k="Sobra/hora" v={day.hours >= 0.25 ? money(perHour) : "—"} tone={perHour < 0 ? "red" : "green"} />
+            <Stat k="Sobra/hora" v={day.hours >= 0.25 ? signedMoney(perHour) : "—"} tone={perHour < 0 ? "red" : "green"} />
             <Stat k="Ganho/km" v={day.km > 0 ? money(perKm) : "—"} />
           </Row>
         </>
@@ -417,7 +419,7 @@ export default function Painel() {
                   {openBills.length} conta{openBills.length > 1 ? "s" : ""} em aberto
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                  {money(openBillsTotal)} pra pagar neste mês
+                  {money(openBillsTotal)} para pagar neste mês
                 </T>
               </View>
             </View>
@@ -459,7 +461,7 @@ export default function Painel() {
                   {pendingTrips.length > 1 ? "s" : ""}
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                  {num(pendingTrips.reduce((a, t) => a + t.km, 0))} km esperando você confirmar
+                  {num(pendingTrips.reduce((a, t) => a + t.km, 0))} km aguardando sua confirmação
                 </T>
               </View>
             </View>
@@ -502,10 +504,10 @@ export default function Painel() {
               <View style={{ flex: 1, paddingRight: 8 }}>
                 <T size={12.5} weight="semi">
                   {instAlert.overdue
-                    ? "parcela da moto atrasada"
+                    ? "Parcela da moto atrasada"
                     : instAlert.dueToday
-                    ? "parcela da moto vence hoje"
-                    : `parcela da moto em ${instAlert.days} dia${instAlert.days > 1 ? "s" : ""}`}
+                    ? "Parcela da moto vence hoje"
+                    : `Parcela da moto em ${instAlert.days} dia${instAlert.days > 1 ? "s" : ""}`}
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
                   {money(instAlert.amount)} · {instAlert.paid} de {instAlert.total} pagas
@@ -526,7 +528,7 @@ export default function Painel() {
           <Label>Últimos lançamentos</Label>
           <Pressable onPress={() => router.push("/grana")} hitSlop={8}>
             <T size={10.5} weight="semi" color={c.accent}>
-              ver tudo
+              Ver tudo
             </T>
           </Pressable>
         </Row>
@@ -535,7 +537,7 @@ export default function Painel() {
         ))}
         {state.tx.length === 0 ? (
           <T size={11.5} color={c.muted} style={{ marginTop: 10 }}>
-            nenhum lançamento ainda. começa pelo botão “{personal ? "Gastei" : "Ganhei"}”.
+            Nenhum lançamento ainda. Comece pelo botão “{personal ? "Gastei" : "Ganhei"}”.
           </T>
         ) : null}
       </Card>

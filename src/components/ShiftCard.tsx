@@ -49,19 +49,19 @@ export function ShiftCard() {
           </View>
         </Row>
         <T size={12} color={c.muted} style={{ marginTop: 10, lineHeight: 18 }}>
-          Um toque inicia e um toque fecha. O km final vem estimado pela sua média — dá pra corrigir.
+          Um toque inicia e um toque fecha. O km final vem estimado pela sua média — dá para corrigir.
         </T>
         <Btn
           title="Iniciar turno"
           icon="play"
           onPress={() => {
-            if (beginShift("manual")) show("turno iniciado");
+            if (beginShift("manual")) show("Turno iniciado.");
           }}
           style={{ marginTop: 14 }}
         />
         {state.settings.autoShift ? (
           <T size={10.5} color={c.muted2} style={{ marginTop: 10, textAlign: "center" }}>
-            o turno também começa sozinho no primeiro ganho do dia
+            O turno também começa sozinho no primeiro ganho do dia.
           </T>
         ) : null}
       </Card>
@@ -77,7 +77,11 @@ export function ShiftCard() {
             <Label style={{ color: c.accent }}>Turno em andamento</Label>
           </View>
           <T size={10.5} weight="semi" color={c.muted}>
-            {active.source === "app" ? `${active.app ?? "app"} detectado` : active.source === "income" ? "início automático" : "manual"}
+            {active.source === "app"
+              ? `${active.app ?? "App"} detectado`
+              : active.source === "income"
+                ? "Início automático"
+                : "Manual"}
           </T>
         </Row>
 
@@ -91,7 +95,7 @@ export function ShiftCard() {
 
         <Row style={{ marginTop: 4 }}>
           <T size={11.5} color={c.muted}>
-            km inicial {active.kmStart.toLocaleString("pt-BR")} · ~{estimate.toLocaleString("pt-BR")} km agora
+            Km inicial {active.kmStart.toLocaleString("pt-BR")} · ~{estimate.toLocaleString("pt-BR")} km agora
           </T>
           <T size={11} color={c.muted2}>
             {dateLabel(active.start)}
@@ -121,7 +125,7 @@ export function ShiftCard() {
         visible={open}
         onClose={() => setOpen(false)}
         title="Encerrar turno"
-        subtitle="confere o km e fecha"
+        subtitle="Confira o km e feche o turno"
       >
         <View style={{ gap: 14 }}>
           <Card>
@@ -145,11 +149,11 @@ export function ShiftCard() {
             value={km}
             onChangeText={setKm}
             keyboardType="number-pad"
-            hint="se você não olhou o painel, deixa o valor estimado"
+            hint="Se você não olhou o painel, deixe o valor estimado."
           />
           <Row style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-start" }}>
             <Chip
-              label={`estimado (${estimate.toLocaleString("pt-BR")})`}
+              label={`Estimado (${estimate.toLocaleString("pt-BR")})`}
               active={km === ""}
               onPress={() => setKm("")}
               small
@@ -171,7 +175,7 @@ export function ShiftCard() {
               const abs = parseAmount(km);
               const res = await stopShift(Number.isFinite(abs) && abs > 0 ? abs : undefined);
               setOpen(false);
-              show(res ? "turno salvo" : "turno curto descartado");
+              show(res ? "Turno salvo." : "Turno curto descartado.");
             }}
           />
         </View>
