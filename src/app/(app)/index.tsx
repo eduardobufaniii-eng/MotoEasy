@@ -10,12 +10,15 @@ import { TxRow } from "@/components/TxRow";
 import { PartsCard } from "@/components/PartsCard";
 import { PilotAvatar } from "@/components/PilotAvatar";
 import { GoalSheet } from "@/components/GoalSheet";
+import { Money, SafeToggle, useMoneyText } from "@/components/SafeMode";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { dayStats, monthStats } from "@/lib/stats";
-import { clamp, keyOf, money, num, signedMoney } from "@/lib/format";
+import { clamp, keyOf, num } from "@/lib/format";
 import { reserveTotal } from "@/lib/reserve";
 import { installmentInfo } from "@/lib/reminders";
+import { goalPlan } from "@/lib/goals";
+import { pilotTips } from "@/lib/pilot";
 import { dueInfo, formatDate } from "@/lib/dates";
 import type { DueInfo } from "@/lib/dates";
 import type { TxType, VehicleDoc } from "@/lib/types";
@@ -75,7 +78,7 @@ function Quick({
 }
 
 export default function Painel() {
-  const { state, vehicle } = useStore();
+  const { state, vehicle, beginShift, stopShift } = useStore();
   const { c } = useTheme();
   const router = useRouter();
   const [sheet, setSheet] = useState<TxType | null>(null);
@@ -103,8 +106,10 @@ export default function Painel() {
   const tripKmMonth = state.trips
     .filter((t) => t.status === "bike" && keyOf(t.start).startsWith(monthKey))
     .reduce((a, t) => a + t.km, 0);
-  const goal = state.settings.dailyGoal;
-  const pct = goal > 0 ? day.net / goal : 0;
+  const plan = goalPlan(state);
+  const tips = pilotTips(state, vehicle);
+  const m = useMoneyText();
+  const pct = plan.netGoal > 0 ? day.net / plan.netGoal : 0;
   const reserve = reserveTotal(state.tx);
   const reserveGoal = state.settings.reserveGoal;
   const reservePct = reserveGoal > 0 ? reserve / reserveGoal : 0;
@@ -150,6 +155,7 @@ export default function Painel() {
         subtitle={dateLong}
         right={
           <Row style={{ gap: 8 }}>
+            <SafeToggle />
             <Pressable
               onPress={() => setVoice(true)}
               style={({ pressed }) => ({
@@ -187,11 +193,14 @@ export default function Painel() {
       {personal ? (
         <Card tone="accent" style={{ padding: 18 }}>
           <Label>Gastei no mês</Label>
-          <T size={42} weight="displayHeavy" style={{ letterSpacing: -1.8, marginTop: 4 }}>
-            {money(month.exp)}
-          </T>
+          <Money
+            value={month.exp}
+            size={42}
+            weight="displayHeavy"
+            style={{ letterSpacing: -1.8, marginTop: 4 }}
+          />
           <T size={11.5} color={c.muted} style={{ marginTop: 2 }}>
-            {month.gross > 0 ? `${money(month.gross)} de entradas` : "Sem entradas lançadas."}
+            {month.gross > 0 ? `${m(month.gross)} de entradas` : "Sem entradas lançadas."}
           </T>
           <Row style={{ marginTop: 16 }}>
             <View>
@@ -208,7 +217,7 @@ export default function Painel() {
             <View style={{ alignItems: "flex-end" }}>
               <Label>Contas em aberto</Label>
               <T size={18} weight="displayBold" color={openBillsTotal > 0 ? c.amber : c.accent} style={{ marginTop: 3 }}>
-                {money(openBillsTotal)}
+                {m(openBillsTotal)}
               </T>
             </View>
           </Row>
@@ -219,7 +228,7 @@ export default function Painel() {
           >
             <Row>
               <T size={10.5} weight="semi" color={c.muted}>
-                Reserva de emergência {money(reserve)}
+                Reserva de emergência {m(reserve)}
               </T>
               <Ionicons name="create-outline" size={13} color={c.muted2} />
             </Row>
@@ -229,17 +238,16 @@ export default function Painel() {
       ) : (
         <Card tone="accent" style={{ padding: 18 }}>
           <Label>Sobrou hoje</Label>
-          <T
+          <Money
+            value={day.net}
+            signed
             size={42}
             weight="displayHeavy"
             color={day.net < 0 ? c.red : c.text}
             style={{ letterSpacing: -1.8, marginTop: 4 }}
-          >
-            {day.net < 0 ? "−" : ""}
-            {money(day.net)}
-          </T>
+          />
           <T size={11.5} color={c.muted} style={{ marginTop: 2 }}>
-            {money(day.gross)} de ganhos · {money(day.exp)} de gastos
+            {m(day.gross)} de ganhos · {m(day.exp)} de gastos
           </T>
 
           <Pressable
@@ -248,10 +256,10 @@ export default function Painel() {
           >
             <Row>
               <T size={10.5} weight="semi" color={c.muted}>
-                {goal > 0 ? `Meta de lucro ${money(goal)}` : "Definir meta de lucro"}
+                {plan.netGoal > 0 ? `Meta de lucro ${m(plan.netGoal)}` : "Definir meta de lucro"}
               </T>
               <Row style={{ gap: 6 }}>
-                {goal > 0 ? (
+                {plan.netGoal > 0 ? (
                   <T size={10.5} weight="bold" color={pct >= 1 ? c.accent : c.muted}>
                     {Math.round(Math.max(0, pct) * 100)}%
                   </T>
@@ -259,14 +267,22 @@ export default function Painel() {
                 <Ionicons name="create-outline" size={13} color={c.muted2} />
               </Row>
             </Row>
-            {goal > 0 ? <Bar pct={clamp(pct, 0, 1)} /> : null}
+            {plan.netGoal > 0 ? <Bar pct={clamp(pct, 0, 1)} /> : null}
+            {plan.smart && plan.grossGoal > plan.netGoal ? (
+              <T size={10} color={c.muted2} style={{ marginTop: 1, lineHeight: 14 }}>
+                Meta inteligente: fature {m(plan.grossGoal)} pra cobrir contas e reserva.
+              </T>
+            ) : null}
 
             <Row style={{ marginTop: 5 }}>
-              <T size={10.5} weight="semi" color={c.muted}>
-                Reserva {money(reserve)}
-              </T>
+              <Row style={{ gap: 4 }}>
+                <T size={10.5} weight="semi" color={c.muted}>
+                  Reserva
+                </T>
+                <Money value={reserve} size={10.5} weight="semi" color={c.muted} />
+              </Row>
               <T size={10} color={c.muted2}>
-                {reserveGoal > 0 ? `de ${money(reserveGoal)}` : "toque para definir"}
+                {reserveGoal > 0 ? `de ${m(reserveGoal)}` : "toque para definir"}
               </T>
             </Row>
             {reserveGoal > 0 ? <Bar pct={clamp(reservePct, 0, 1)} color={c.blue} /> : null}
@@ -325,6 +341,110 @@ export default function Painel() {
           <Ionicons name="mic" size={18} color="#06130B" />
         </Pressable>
       </View>
+
+      {state.settings.quickActions ? (
+        <Card style={{ marginTop: 12 }}>
+          <Row>
+            <Label>Atalho rápido</Label>
+            <T size={9.5} color={c.muted2}>
+              Um toque
+            </T>
+          </Row>
+          <Row style={{ gap: 8, marginTop: 10 }}>
+            <Btn
+              title={personal ? "Entrada" : "Ganhei"}
+              icon="arrow-down"
+              small
+              variant="soft"
+              onPress={() => setSheet("in")}
+              style={{ flex: 1 }}
+            />
+            <Btn
+              title="Gastei"
+              icon="arrow-up"
+              small
+              variant="ghost"
+              onPress={() => setSheet("out")}
+              style={{ flex: 1 }}
+            />
+            {personal ? (
+              <Btn
+                title="Relatório"
+                icon="stats-chart-outline"
+                small
+                variant="ghost"
+                onPress={() => router.push("/relatorio")}
+                style={{ flex: 1 }}
+              />
+            ) : (
+              <Btn
+                title={state.activeShift ? "Fechar" : "Turno"}
+                icon={state.activeShift ? "stop" : "play"}
+                small
+                variant="ghost"
+                onPress={() => {
+                  if (state.activeShift) void stopShift();
+                  else beginShift("manual");
+                }}
+                style={{ flex: 1 }}
+              />
+            )}
+          </Row>
+        </Card>
+      ) : null}
+
+      {tips.length > 0 ? (
+        <Card style={{ marginTop: 12 }}>
+          <Row>
+            <Row style={{ gap: 8, justifyContent: "flex-start" }}>
+              <PilotAvatar size={26} />
+              <Label>Piloto de olho</Label>
+            </Row>
+            <T size={9.5} color={c.muted2}>
+              Agora
+            </T>
+          </Row>
+          {tips.map((tip) => {
+            const tint = tip.tone === "warn" ? c.amber : tip.tone === "good" ? c.accent : c.blue;
+            const icon =
+              tip.tone === "warn"
+                ? "alert-circle-outline"
+                : tip.tone === "good"
+                  ? "trending-up-outline"
+                  : "bulb-outline";
+            return (
+              <Pressable
+                key={tip.id}
+                onPress={() => {
+                  if (tip.route) router.push(tip.route as any);
+                }}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  paddingVertical: 10,
+                  opacity: pressed ? 0.75 : 1,
+                })}
+              >
+                <Ionicons name={icon} size={17} color={tint} />
+                <View style={{ flex: 1 }}>
+                  <T size={12} weight="semi">
+                    {tip.title}
+                  </T>
+                  <T size={10.5} color={c.muted} style={{ marginTop: 2, lineHeight: 15 }}>
+                    {tip.body}
+                  </T>
+                </View>
+                {tip.cta ? (
+                  <T size={9.5} weight="bold" color={tint}>
+                    {tip.cta.toUpperCase()}
+                  </T>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </Card>
+      ) : null}
 
       {!personal ? (
         <View style={{ marginTop: 12 }}>
@@ -393,11 +513,11 @@ export default function Painel() {
         <>
           <Row style={{ gap: 9, marginTop: 12 }}>
             <Stat k="Km no mês" v={num(kmForMode)} />
-            <Stat k="Gasto/km" v={monthCostKm > 0 ? money(monthCostKm) : "—"} />
+            <Stat k="Gasto/km" v={monthCostKm > 0 ? m(monthCostKm) : "—"} />
           </Row>
           <Row style={{ gap: 9, marginTop: 9 }}>
             <Stat k="Contas abertas" v={`${openBills.length}`} tone={openBills.length > 0 ? "amber" : "green"} />
-            <Stat k="Combustível" v={money(monthFuel)} />
+            <Stat k="Combustível" v={m(monthFuel)} />
           </Row>
         </>
       ) : (
@@ -407,8 +527,8 @@ export default function Painel() {
             <Stat k="Km" v={num(day.km)} />
           </Row>
           <Row style={{ gap: 9, marginTop: 9 }}>
-            <Stat k="Sobra/hora" v={day.hours >= 0.25 ? signedMoney(perHour) : "—"} tone={perHour < 0 ? "red" : "green"} />
-            <Stat k="Ganho/km" v={day.km > 0 ? money(perKm) : "—"} />
+            <Stat k="Sobra/hora" v={day.hours >= 0.25 ? m(perHour, true) : "—"} tone={perHour < 0 ? "red" : "green"} />
+            <Stat k="Ganho/km" v={day.km > 0 ? m(perKm) : "—"} />
           </Row>
         </>
       )}
@@ -436,6 +556,8 @@ export default function Painel() {
             onPress={() => router.push("/servicos")}
           />
           <Btn title="Perto de mim" icon="location-outline" small variant="ghost" onPress={() => router.push("/perto")} />
+          <Btn title="Relatório" icon="stats-chart-outline" small variant="ghost" onPress={() => router.push("/relatorio")} />
+          <Btn title="E se...?" icon="flask-outline" small variant="ghost" onPress={() => router.push("/simulador")} />
           <Btn title="Ajustes" icon="settings-outline" small variant="ghost" onPress={() => router.push("/config")} />
         </Row>
       </Card>
@@ -472,7 +594,7 @@ export default function Painel() {
                   {openBills.length} conta{openBills.length > 1 ? "s" : ""} em aberto
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                  {money(openBillsTotal)} para pagar neste mês
+                  {m(openBillsTotal)} para pagar neste mês
                 </T>
               </View>
             </View>
@@ -609,7 +731,7 @@ export default function Painel() {
                     : `Parcela da moto em ${instAlert.days} dia${instAlert.days > 1 ? "s" : ""}`}
                 </T>
                 <T size={10.5} color={c.muted} style={{ marginTop: 2 }}>
-                  {money(instAlert.amount)} · falta {money(instAlert.remainingValue)} ({instAlert.remaining}{" "}
+                  {m(instAlert.amount)} · falta {m(instAlert.remainingValue)} ({instAlert.remaining}{" "}
                   de {instAlert.total})
                 </T>
               </View>

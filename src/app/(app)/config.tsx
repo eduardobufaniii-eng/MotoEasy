@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, Share, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import * as DocumentPicker from "expo-document-picker";
 import {
   Badge,
   Btn,
@@ -12,6 +13,7 @@ import {
   PageHeader,
   Row,
   Screen,
+  Sheet,
   T,
   Toggle,
 } from "@/components/ui";
@@ -22,15 +24,19 @@ import { WAKE_PHRASES, type ProfileMode } from "@/lib/types";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
 import { PermissionsCard } from "@/components/PermissionsCard";
+import { AppIcon } from "@/components/AppIcon";
 import { testReminder } from "@/lib/reminders";
 import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
+import { backupFileName, backupSummary } from "@/lib/backup";
+import { runSelfTests, type TestResult } from "@/lib/selfTest";
+import { clearErrors, readErrors, type ErrorEntry } from "@/lib/errors";
 
 const MODES: { id: ProfileMode; title: string; desc: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   {
     id: "entregador",
     title: "Sou entregador",
     desc: "Vivo de corrida: turnos, ganhos por app, meta do dia e custo por km.",
-    icon: "bicycle",
+    icon: "speedometer-outline",
   },
   {
     id: "pessoal",
@@ -44,7 +50,8 @@ export default function Config() {
   const router = useRouter();
   const { c, mode: themeMode, setMode: setThemeMode, accent, setAccent, large, setLarge } =
     useTheme();
-  const { state, updateSettings, syncState, lastSync, syncNow, setMode } = useStore();
+  const { state, updateSettings, syncState, lastSync, syncNow, setMode, exportBackup, importBackup } =
+    useStore();
   const { session, signOut, configured } = useAuth();
   const { show } = useToast();
   const { confirm, notify } = useConfirm();
@@ -52,10 +59,96 @@ export default function Config() {
   const mode = state.settings.mode ?? "entregador";
   const [tripOn, setTripOn] = useState(false);
   const [tripBusy, setTripBusy] = useState(false);
+  const [tests, setTests] = useState<TestResult[] | null>(null);
+  const [errors, setErrors] = useState<ErrorEntry[]>([]);
+  const [showErrors, setShowErrors] = useState(false);
 
   useEffect(() => {
     void isTripWatchEnabled().then(setTripOn);
+    void readErrors().then(setErrors);
   }, []);
+
+  const summary = backupSummary(state);
+  const failed = tests?.filter((t) => !t.pass).length ?? 0;
+
+  const exportData = async () => {
+    const json = exportBackup();
+    if (!json) {
+      show("Ainda não consegui abrir seus dados.", "alert-circle");
+      return;
+    }
+    try {
+      if (Platform.OS === "web") {
+        const blob = new Blob([json], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = backupFileName();
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        await Share.share({ title: backupFileName(), message: json });
+      }
+      show("Backup pronto para salvar ou enviar.");
+    } catch {
+      show("Não consegui abrir o compartilhamento.", "alert-circle");
+    }
+  };
+
+  const restoreData = async () => {
+    let picked: DocumentPicker.DocumentPickerResult;
+    try {
+      picked = await DocumentPicker.getDocumentAsync({
+        type: ["application/json", "text/plain"],
+        copyToCacheDirectory: true,
+        base64: true,
+      });
+    } catch {
+      show("Não consegui abrir o seletor de arquivos.", "alert-circle");
+      return;
+    }
+    if (picked.canceled || !picked.assets?.length) return;
+    const asset = picked.assets[0];
+
+    const ok = await confirm({
+      title: "Restaurar backup?",
+      message:
+        "Os dados atuais serão substituídos pelos do arquivo. Se estiver na nuvem, ela também é atualizada.",
+      confirmLabel: "Restaurar",
+      tone: "danger",
+      icon: "cloud-download-outline",
+    });
+    if (!ok) return;
+
+    try {
+      let text = "";
+      if (Platform.OS === "web") {
+        if (asset.base64) {
+          const bytes = Uint8Array.from(atob(asset.base64), (ch) => ch.charCodeAt(0));
+          text = new TextDecoder().decode(bytes);
+        } else {
+          text = await (await fetch(asset.uri)).text();
+        }
+      } else {
+        const { File } = await import("expo-file-system");
+        text = await new File(asset.uri).text();
+      }
+      const res = await importBackup(text);
+      if (!res.ok) {
+        void notify({
+          title: "Backup não restaurado",
+          message: res.error ?? "O arquivo parece incompleto.",
+          tone: "warning",
+          icon: "alert-circle-outline",
+        });
+        return;
+      }
+      show("Backup restaurado.");
+      void readErrors().then(setErrors);
+    } catch {
+      show("Não consegui ler esse arquivo.", "alert-circle");
+    }
+  };
 
   const toggleTrip = async (v: boolean) => {
     if (Platform.OS === "web") {
@@ -280,6 +373,151 @@ export default function Config() {
       </Card>
 
       <Card style={{ marginTop: 12 }}>
+        <Label>Do seu jeito</Label>
+        <Toggle
+          label="Modo segurança"
+          desc="Esconde os valores do painel e do relatório. O olho mostra por 15 segundos."
+          value={state.settings.safeMode === true}
+          onChange={(v) => {
+            updateSettings({ safeMode: v });
+            show(v ? "Valores escondidos. Toque no olho para ver." : "Valores visíveis.");
+          }}
+        />
+        <Divider style={{ marginVertical: 4 }} />
+        <Toggle
+          label="Atalho rápido no painel"
+          desc="Ganhei, gastei e turno em um toque, sem procurar menu."
+          value={state.settings.quickActions !== false}
+          onChange={(v) => updateSettings({ quickActions: v })}
+        />
+        <Divider style={{ marginVertical: 4 }} />
+        <Toggle
+          label="Dicas do Piloto"
+          desc="Recados curtos sobre meta, óleo, documentos e reserva."
+          value={state.settings.pilotTips !== false}
+          onChange={(v) => updateSettings({ pilotTips: v })}
+        />
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row>
+          <Label>Backup dos dados</Label>
+          <Badge text={`${summary.tx} lançamentos`} color={c.blue} />
+        </Row>
+        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
+          Exporte um arquivo com tudo: moto, ganhos, gastos, turnos, documentos e ajustes. Guarde no
+          e-mail ou no drive. Para voltar, é só restaurar.
+        </T>
+        <Row style={{ gap: 8, marginTop: 10 }}>
+          <Btn
+            title="Exportar"
+            icon="share-outline"
+            small
+            variant="soft"
+            onPress={() => void exportData()}
+            style={{ flex: 1 }}
+          />
+          <Btn
+            title="Restaurar"
+            icon="cloud-download-outline"
+            small
+            variant="ghost"
+            onPress={() => void restoreData()}
+            style={{ flex: 1 }}
+          />
+        </Row>
+        <T size={9.5} color={c.muted2} style={{ marginTop: 8 }}>
+          {summary.vehicles} moto{summary.vehicles === 1 ? "" : "s"} · {summary.shifts} turno
+          {summary.shifts === 1 ? "" : "s"} · {summary.docs} documento
+          {summary.docs === 1 ? "" : "s"} · {summary.services} serviço
+          {summary.services === 1 ? "" : "s"}
+        </T>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row>
+          <Label>Testes dos cálculos</Label>
+          <Badge
+            text={tests ? (failed === 0 ? "Tudo certo" : `${failed} falhou`) : "Não rodado"}
+            color={tests ? (failed === 0 ? c.accent : c.red) : c.muted}
+          />
+        </Row>
+        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
+          Confere reserva, meta inteligente, custo por km, relatório, financiamento e backup.
+        </T>
+        <Btn
+          title="Rodar testes"
+          icon="flask-outline"
+          small
+          variant="soft"
+          onPress={() => {
+            const result = runSelfTests();
+            setTests(result);
+            const bad = result.filter((t) => !t.pass).length;
+            show(
+              bad === 0 ? "Todos os cálculos passaram." : `${bad} teste(s) falharam.`,
+              bad === 0 ? "checkmark-circle-outline" : "alert-circle-outline"
+            );
+          }}
+          style={{ marginTop: 10 }}
+        />
+        {tests?.map((t) => (
+          <Row key={t.name} style={{ marginTop: 8 }}>
+            <Row style={{ gap: 7, flex: 1, justifyContent: "flex-start" }}>
+              <Ionicons
+                name={t.pass ? "checkmark-circle" : "close-circle"}
+                size={14}
+                color={t.pass ? c.accent : c.red}
+              />
+              <T size={10.5} color={c.muted} style={{ flex: 1 }}>
+                {t.name}
+              </T>
+            </Row>
+            <T size={9.5} color={t.pass ? c.muted2 : c.red} numberOfLines={1} style={{ maxWidth: 140 }}>
+              {t.pass ? "ok" : t.detail}
+            </T>
+          </Row>
+        ))}
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <Row>
+          <Label>Registro de erros</Label>
+          <Badge
+            text={errors.length > 0 ? `${errors.length}` : "Limpo"}
+            color={errors.length > 0 ? c.amber : c.accent}
+          />
+        </Row>
+        <T size={10.5} color={c.muted} style={{ marginTop: 8, lineHeight: 16 }}>
+          Se algo quebrar, o app guarda o recado aqui. Ajuda a achar o problema sem precisar
+          reproduzir na hora.
+        </T>
+        <Row style={{ gap: 8, marginTop: 10 }}>
+          <Btn
+            title="Ver registro"
+            icon="document-text-outline"
+            small
+            variant="ghost"
+            onPress={() => setShowErrors(true)}
+            style={{ flex: 1 }}
+          />
+          <Btn
+            title="Limpar"
+            icon="trash-outline"
+            small
+            variant="danger"
+            disabled={errors.length === 0}
+            onPress={async () => {
+              await clearErrors();
+              setErrors([]);
+              show("Registro de erros limpo.");
+            }}
+            style={{ flex: 1 }}
+          />
+        </Row>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
         <Row>
           <Label>Ajuda</Label>
           <Badge text="Tutorial" color={c.accent} />
@@ -295,6 +533,24 @@ export default function Config() {
           onPress={() => router.push({ pathname: "/boas-vindas", params: { replay: "1" } })}
           style={{ marginTop: 10 }}
         />
+        <Row style={{ gap: 8, marginTop: 8 }}>
+          <Btn
+            title="Relatório"
+            icon="stats-chart-outline"
+            small
+            variant="ghost"
+            onPress={() => router.push("/relatorio")}
+            style={{ flex: 1 }}
+          />
+          <Btn
+            title="E se...?"
+            icon="flask-outline"
+            small
+            variant="ghost"
+            onPress={() => router.push("/simulador")}
+            style={{ flex: 1 }}
+          />
+        </Row>
         {Platform.OS !== "web" ? (
           <Btn
             title="Testar notificação"
@@ -355,9 +611,62 @@ export default function Config() {
         />
       </Card>
 
-      <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
+      <Sheet
+        visible={showErrors}
+        onClose={() => setShowErrors(false)}
+        title="Registro de erros"
+        subtitle="Só neste aparelho"
+      >
+        {errors.length === 0 ? (
+          <T size={12} color={c.muted} style={{ paddingVertical: 18 }}>
+            Nenhum erro registrado.
+          </T>
+        ) : (
+          errors.map((e) => (
+            <View
+              key={e.id}
+              style={{
+                borderBottomWidth: 1,
+                borderBottomColor: c.line,
+                paddingVertical: 10,
+                gap: 4,
+              }}
+            >
+              <Row>
+                <T size={10.5} weight="semi">
+                  {new Date(e.at).toLocaleString("pt-BR")}
+                </T>
+                <Badge text={e.platform} color={c.muted} />
+              </Row>
+              <T size={11} color={c.red} style={{ lineHeight: 16 }}>
+                {e.message}
+              </T>
+              <T size={9} color={c.muted2}>
+                {e.where}
+              </T>
+            </View>
+          ))
+        )}
+        <Btn
+          title="Limpar registro"
+          icon="trash-outline"
+          small
+          variant="danger"
+          disabled={errors.length === 0}
+          onPress={async () => {
+            await clearErrors();
+            setErrors([]);
+            setShowErrors(false);
+            show("Registro de erros limpo.");
+          }}
+          style={{ marginTop: 12 }}
+        />
+      </Sheet>
+
+      <View style={{ alignItems: "center", marginTop: 22, gap: 8 }}>
+        <AppIcon size={44} radius={14} />
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.4.0
+          No Corre! v0.6.0
         </T>
         <T size={9.5} color={c.muted2}>
           Feito para quem roda — e para quem só cuida da moto

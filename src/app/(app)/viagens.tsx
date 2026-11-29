@@ -291,7 +291,7 @@ export default function Viagens() {
                 <Row style={{ gap: 8, marginTop: 12 }}>
                   <Btn
                     title="Foi de moto"
-                    icon="bicycle"
+                    icon="speedometer-outline"
                     small
                     style={{ flex: 1 }}
                     onPress={() => {

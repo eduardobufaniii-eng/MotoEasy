@@ -49,10 +49,12 @@ export function TxSheet({
   }
 
   const base = kind === "in" ? (personal ? PERSONAL_INCOME : PLATFORMS) : EXPENSES;
-  // mantém a categoria original ao editar (ex.: retirada da reserva)
-  const options = base.some((o) => o.name === tag)
-    ? base
-    : [...base, { name: tag, color: platformColor(tag) }];
+  // Mantém a categoria original ao editar (ex.: retirada da reserva), mas nunca
+  // deixa uma categoria de ganho escapar pra um gasto.
+  const options =
+    base.some((o) => o.name === tag) || !editTx || editTx.type !== kind
+      ? base
+      : [...base, { name: tag, color: platformColor(tag) }];
   const activeTag = options.some((o) => o.name === tag) ? tag : options[0].name;
   const autoHint = !personal && kind === "in" && state.settings.autoShift && !state.activeShift;
 
@@ -121,7 +123,11 @@ export function TxSheet({
                 icon={opt.icon as any}
                 small
                 variant={on ? "soft" : "ghost"}
-                onPress={() => setKind(opt.k)}
+                onPress={() => {
+                  setKind(opt.k);
+                  const next = opt.k === "in" ? (personal ? PERSONAL_INCOME : PLATFORMS) : EXPENSES;
+                  if (!next.some((o) => o.name === tag)) setTag(next[0].name);
+                }}
                 style={{ flex: 1, borderColor: on ? c.accent + "55" : "transparent", backgroundColor: on ? c.accent + "1A" : "transparent" }}
               />
             );

@@ -626,6 +626,37 @@ export async function wipeData(db: SQLite.SQLiteDatabase) {
   await saveSettings(db, DEFAULT_SETTINGS);
 }
 
+/**
+ * Restaura um backup por cima de tudo. Grava primeiro no banco local e deixa
+ * tudo marcado como "não sincronizado" pra subir depois.
+ */
+export async function restoreState(db: SQLite.SQLiteDatabase, s: AppState) {
+  await db.execAsync(`
+    DELETE FROM tx;
+    DELETE FROM shifts;
+    DELETE FROM parts;
+    DELETE FROM vehicles;
+    DELETE FROM meta;
+  `);
+
+  for (const v of s.vehicles) await saveVehicle(db, v);
+  for (const t of s.tx) await saveTx(db, t);
+  for (const sh of s.shifts) await saveShift(db, sh);
+  for (const p of s.parts) await savePart(db, p);
+
+  await saveBills(db, s.bills);
+  await saveFuelLogs(db, s.fuelLogs);
+  await saveTrips(db, s.trips);
+  await saveDocs(db, s.docs);
+  await saveTimeTasks(db, s.timeTasks);
+  await saveServices(db, s.services);
+  await saveSettings(db, s.settings);
+  await setMeta(db, "active_vehicle", s.activeVehicle);
+  await saveActiveShift(db, s.activeShift);
+
+  if (s.vehicles.length === 0) await ensureVehicle(db);
+}
+
 export async function getMeta(db: SQLite.SQLiteDatabase, key: string) {
   const row = await db.getFirstAsync<{ value: string }>(
     "SELECT value FROM meta WHERE key = ?",

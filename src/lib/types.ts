@@ -82,6 +82,16 @@ export type Settings = {
   largeText: boolean;
   /** detecta viagens sozinho pelo GPS e pergunta se foi de moto */
   tripTracking: boolean;
+  /** quantos dias por semana você costuma rodar (base da meta inteligente) */
+  workDays: number;
+  /** soma contas fixas, parcela e reserva na meta do dia */
+  smartGoal: boolean;
+  /** esconde valores na tela inicial e nos relatórios */
+  safeMode: boolean;
+  /** barra de ações rápidas no painel */
+  quickActions: boolean;
+  /** dicas do Piloto no painel */
+  pilotTips: boolean;
 };
 
 export type Bill = {
@@ -267,6 +277,11 @@ export const DEFAULT_SETTINGS: Settings = {
   wakePhrase: "chefe",
   largeText: false,
   tripTracking: false,
+  workDays: 6,
+  smartGoal: true,
+  safeMode: false,
+  quickActions: true,
+  pilotTips: true,
 };
 
 export const WAKE_PHRASES: { id: WakePhrase; label: string; spoken: string }[] = [

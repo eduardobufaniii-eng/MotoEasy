@@ -36,6 +36,7 @@ import { syncReminders } from "./reminders";
 import { clearRemote, syncNow as runSync } from "./sync";
 import { useTheme } from "./theme";
 import { AUTO_CONFIRM_MS, clearPendingTrips, readPendingTrips, removePendingTrips } from "./tripWatch";
+import { buildBackup, parseBackup } from "./backup";
 
 type NewTx = { type: TxType; amount: number; tag: string; note?: string; silent?: boolean };
 
@@ -137,6 +138,8 @@ type Ctx = {
   clearShifts: () => Promise<void>;
   clearParts: () => Promise<void>;
   wipe: () => Promise<void>;
+  exportBackup: () => string | null;
+  importBackup: (text: string) => Promise<{ ok: boolean; error?: string }>;
 };
 
 const StoreCtx = createContext<Ctx | null>(null);
@@ -1263,6 +1266,31 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
         await clearPendingTrips();
         const fresh = await repo.loadState(db, { demo: false });
         commit(fresh);
+      },
+
+      exportBackup: () => (ref.current ? buildBackup(ref.current) : null),
+
+      importBackup: async (text) => {
+        const db = handle();
+        if (!db) return { ok: false, error: "O banco local ainda não abriu." };
+        try {
+          const next = parseBackup(text);
+          // o backup vira a verdade: limpa o remoto pra ele não voltar por cima
+          if (userId !== "local") {
+            try {
+              await clearRemote(userId);
+            } catch {
+              // sem internet: restaura local e sincroniza quando voltar
+            }
+          }
+          await repo.restoreState(db, next);
+          await clearPendingTrips();
+          const fresh = await repo.loadState(db, { demo: false });
+          commit(fresh);
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : String(e) };
+        }
       },
     };
   }, [state, commit, finishShift, syncState, lastSync, doSync, userId, drainTrips]);

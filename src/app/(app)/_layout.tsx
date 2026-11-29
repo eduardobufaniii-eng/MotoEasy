@@ -8,6 +8,7 @@ import { useStore } from "@/lib/store";
 import { F } from "@/components/ui";
 import { WakeWord } from "@/components/WakeWord";
 import { AppWatch } from "@/components/AppWatch";
+import { SafeModeProvider } from "@/components/SafeMode";
 
 export default function AppLayout() {
   const { session } = useAuth();
@@ -56,7 +57,7 @@ function AppTabs() {
   );
 
   return (
-    <>
+    <SafeModeProvider>
       <AppWatch />
       <WakeWord />
       <Tabs
@@ -97,7 +98,9 @@ function AppTabs() {
         {hidden("config")}
         {hidden("documentos")}
         {hidden("servicos")}
+        {hidden("relatorio")}
+        {hidden("simulador")}
       </Tabs>
-    </>
+    </SafeModeProvider>
   );
 }

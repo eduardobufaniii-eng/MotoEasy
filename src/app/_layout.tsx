@@ -28,6 +28,7 @@ import { ConfirmProvider } from "@/components/Confirm";
 import { initFuelWatch } from "@/lib/fuelWatch";
 import { initTripWatch } from "@/lib/tripWatch";
 import { StoreProvider, useStore } from "@/lib/store";
+import { captureError, installErrorHandlers } from "@/lib/errors";
 
 // Mantém a splash nativa até o app estar pronto — evita o flash branco na abertura
 if (Platform.OS !== "web") {
@@ -51,6 +52,10 @@ function AuthGate() {
 }
 
 function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  React.useEffect(() => {
+    void captureError(error, "tela");
+  }, [error]);
+
   const voltar = () => {
     try {
       if (router.canGoBack()) router.back();
@@ -206,6 +211,7 @@ function Root() {
   const { loading, session } = useAuth();
 
   useEffect(() => {
+    installErrorHandlers();
     initFuelWatch();
     initTripWatch();
   }, []);

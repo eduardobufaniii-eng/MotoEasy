@@ -17,6 +17,7 @@ import {
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { PermissionsCard } from "@/components/PermissionsCard";
+import { AppIcon } from "@/components/AppIcon";
 import { useToast } from "@/components/Toast";
 import { isTripWatchEnabled, startTripWatch, stopTripWatch } from "@/lib/tripWatch";
 import { MOTO_MODELS } from "@/lib/parts";
@@ -214,18 +215,7 @@ export default function BoasVindas() {
 
       {step === 0 ? (
         <View style={{ gap: 14 }}>
-          <View
-            style={{
-              width: 62,
-              height: 62,
-              borderRadius: 20,
-              backgroundColor: c.accent + "18",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Ionicons name="bicycle" size={32} color={c.accent} />
-          </View>
+          <AppIcon size={62} />
           <T size={30} weight="displayHeavy" style={{ letterSpacing: -1 }}>
             Bem-vindo ao{"\n"}No Corre!
           </T>
@@ -237,7 +227,7 @@ export default function BoasVindas() {
               [
                 {
                   id: "entregador" as ProfileMode,
-                  icon: "bicycle" as const,
+                  icon: "speedometer-outline" as const,
                   title: "Sou entregador",
                   desc: "Quero controlar corridas, turnos e ganhos.",
                 },
@@ -498,6 +488,28 @@ export default function BoasVindas() {
                 setLarge(v);
                 updateSettings({ largeText: v });
               }}
+              badge="Opcional"
+              badgeColor={c.muted}
+            />
+            <Toggle
+              label="Atalho rápido no painel"
+              desc="Ganhei, gastei e turno em um toque, sem procurar menu."
+              value={state.settings.quickActions !== false}
+              onChange={(v) => updateSettings({ quickActions: v })}
+              badge="Recomendado"
+            />
+            <Toggle
+              label="Dicas do Piloto"
+              desc="Recados curtos sobre meta, óleo, documentos e reserva."
+              value={state.settings.pilotTips !== false}
+              onChange={(v) => updateSettings({ pilotTips: v })}
+              badge="Recomendado"
+            />
+            <Toggle
+              label="Modo segurança"
+              desc="Esconde os valores do painel e do relatório. O olho mostra por 15 segundos."
+              value={state.settings.safeMode === true}
+              onChange={(v) => updateSettings({ safeMode: v })}
               badge="Opcional"
               badgeColor={c.muted}
             />

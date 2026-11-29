@@ -20,6 +20,7 @@ import { useTheme } from "@/lib/theme";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
 import { PilotAvatar } from "@/components/PilotAvatar";
+import { AppIcon } from "@/components/AppIcon";
 import {
   isFuelWatchEnabled,
   simulateFuelPrompt,
@@ -230,6 +231,18 @@ export default function Mais() {
       title: "Perto de mim",
       desc: "Borracharia, oficina, posto e autopeças no mapa",
       route: "/perto",
+    },
+    {
+      icon: "stats-chart-outline" as const,
+      title: "Relatório",
+      desc: "Sobra da semana e do mês, custo real e comparativo",
+      route: "/relatorio",
+    },
+    {
+      icon: "flask-outline" as const,
+      title: "E se...?",
+      desc: "Simule mais corridas, mais um dia ou outro valor",
+      route: "/simulador",
     },
     ...(personal
       ? []
@@ -481,7 +494,7 @@ export default function Mais() {
                 Tudo liberado no começo
               </T>
               <T size={10.5} color={c.muted} style={{ marginTop: 4, lineHeight: 16 }}>
-                enquanto o app está crescendo, todos os recursos são grátis. quando as assinaturas
+                Enquanto o app está crescendo, todos os recursos são grátis. Quando as assinaturas
                 entrarem, quem já usa continua com condição especial.
               </T>
             </View>
@@ -610,7 +623,9 @@ export default function Mais() {
           <View style={{ flex: 1 }}>
             <T size={12} weight="semi">
               {state.tx.length} lançamento{state.tx.length === 1 ? "" : "s"}
-              {personal ? "" : ` · ${state.shifts.length} turnos`}
+              {personal
+                ? ""
+                : ` · ${state.shifts.length} turno${state.shifts.length === 1 ? "" : "s"}`}
             </T>
             <T size={10} color={c.muted} style={{ marginTop: 2 }}>
               {money(state.tx.reduce((a, t) => a + (t.type === "in" ? t.amount : -t.amount), 0))} no
@@ -621,9 +636,10 @@ export default function Mais() {
         </Row>
       </Card>
 
-      <View style={{ alignItems: "center", marginTop: 22, gap: 4 }}>
+      <View style={{ alignItems: "center", marginTop: 22, gap: 8 }}>
+        <AppIcon size={44} radius={14} />
         <T size={11} weight="displayBold" color={c.muted}>
-          No Corre! v0.4.0
+          No Corre! v0.6.0
         </T>
         <T size={9.5} color={c.muted2}>
           Feito para quem roda — e para quem só cuida da moto

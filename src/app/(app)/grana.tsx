@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Btn,
@@ -20,7 +21,7 @@ import { useTheme } from "@/lib/theme";
 import { useConfirm } from "@/components/Confirm";
 import { monthStats } from "@/lib/stats";
 import { keyOf, money } from "@/lib/format";
-import type { Tx } from "@/lib/types";
+import type { Tx, TxType } from "@/lib/types";
 
 type Filter = "all" | "in" | "out";
 
@@ -40,11 +41,14 @@ export default function Grana() {
   const { state, removeTx } = useStore();
   const { c } = useTheme();
   const { confirm } = useConfirm();
+  const params = useLocalSearchParams<{ novo?: string }>();
+  const initialType: TxType = params.novo === "out" ? "out" : "in";
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState(false);
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState(params.novo === "in" || params.novo === "out");
   const [editing, setEditing] = useState<Tx | null>(null);
   const personal = state.settings.mode === "pessoal";
+  const sheetType: TxType = editing?.type ?? initialType;
 
   const month = monthStats(state);
 
@@ -189,7 +193,7 @@ export default function Grana() {
 
       <TxSheet
         visible={sheet || editing !== null}
-        type={editing?.type ?? (personal ? "out" : "in")}
+        type={sheetType}
         editTx={editing}
         personal={personal}
         onClose={() => {

@@ -1,9 +1,9 @@
 import React from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/lib/theme";
 import { T } from "./ui";
+import { AppIcon } from "./AppIcon";
 
 export function AuthShell({
   title,
@@ -30,22 +30,17 @@ export function AuthShell({
         >
           <View style={{ width: "100%", maxWidth: 420, alignSelf: "center" }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 30 }}>
-              <View
+              <AppIcon
+                size={42}
+                radius={13}
                 style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 13,
-                  backgroundColor: c.accent,
-                  alignItems: "center",
-                  justifyContent: "center",
                   shadowColor: c.accent,
                   shadowOpacity: 0.45,
                   shadowRadius: 14,
                   shadowOffset: { width: 0, height: 4 },
+                  elevation: 6,
                 }}
-              >
-                <Ionicons name="flash" size={23} color="#06130B" />
-              </View>
+              />
               <T size={26} weight="displayHeavy" style={{ letterSpacing: -1 }}>
                 No Corre!
               </T>

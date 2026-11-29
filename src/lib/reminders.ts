@@ -168,11 +168,12 @@ function partAlert(p: Part, km: number) {
 
 function docAlert(d: VehicleDoc, now: Date) {
   const info = dueInfo(d.dueDate, now);
-  if (!info || info.days > 7) return null;
+  if (!info || info.days > 30) return null;
   const status = info.overdue ? "late" : "soon";
+  const stage = info.overdue ? "late" : info.days <= 7 ? "7" : info.days <= 15 ? "15" : "30";
   const days = info.days === 0 ? "hoje" : `em ${info.days} dia${info.days === 1 ? "" : "s"}`;
   return {
-    key: `doc-${d.id}`,
+    key: `doc-${d.id}-${stage}`,
     status,
     title: info.overdue ? `Documento atrasado: ${d.name}` : `Documento vence ${days}: ${d.name}`,
     body: info.overdue
@@ -185,11 +186,12 @@ function timeAlert(t: TimeTask, now: Date) {
   const progress = timeProgress(t.lastDate, t.intervalMonths, now);
   if (!progress) return null;
   const info = dueInfo(progress.next, now);
-  if (!info || info.days > 7) return null;
+  if (!info || info.days > 30) return null;
   const status = info.overdue ? "late" : "soon";
+  const stage = info.overdue ? "late" : info.days <= 7 ? "7" : info.days <= 15 ? "15" : "30";
   const every = `a cada ${t.intervalMonths} ${t.intervalMonths === 1 ? "mês" : "meses"}`;
   return {
-    key: `time-${t.id}`,
+    key: `time-${t.id}-${stage}`,
     status,
     title: info.overdue ? `Manutenção atrasada: ${t.name}` : `Manutenção vencendo: ${t.name}`,
     body: `Última em ${formatDate(t.lastDate)}, ${every}. Próxima em ${formatDate(progress.next)}.`,
@@ -338,19 +340,20 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
     }
   }
 
-  // Documentos: aviso 7 dias antes e no dia do vencimento.
+  // Documentos: aviso 30, 15, 7 dias antes e no dia do vencimento.
   for (const doc of state.docs) {
     const info = dueInfo(doc.dueDate, now);
     if (!info || info.days < 0 || info.days > 90) continue;
-    for (const offset of [7, 0]) {
+    for (const offset of [30, 15, 7, 0]) {
       const when = atNine(addDays(doc.dueDate, -offset));
       if (when.getTime() <= nowMs) continue;
+      const title =
+        offset === 0
+          ? `Documento vence hoje: ${doc.name}`
+          : `Documento em ${offset} dias: ${doc.name}`;
       await schedule(
         {
-          title:
-            offset === 7
-              ? `Documento em 7 dias: ${doc.name}`
-              : `Documento vence hoje: ${doc.name}`,
+          title,
           body: `Vencimento em ${formatDate(doc.dueDate)}.`,
           data: { kind: "doc" },
           ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),
@@ -364,21 +367,22 @@ export async function syncReminders(state: AppState, vehicle: Vehicle) {
     }
   }
 
-  // Manutenção por tempo: aviso 7 dias antes e no dia.
+  // Manutenção por tempo: aviso 30, 15, 7 dias antes e no dia.
   for (const task of state.timeTasks) {
     const progress = timeProgress(task.lastDate, task.intervalMonths, now);
     if (!progress) continue;
     const info = dueInfo(progress.next, now);
     if (!info || info.days < 0 || info.days > 90) continue;
-    for (const offset of [7, 0]) {
+    for (const offset of [30, 15, 7, 0]) {
       const when = atNine(addDays(progress.next, -offset));
       if (when.getTime() <= nowMs) continue;
+      const title =
+        offset === 0
+          ? `Manutenção vence hoje: ${task.name}`
+          : `Manutenção em ${offset} dias: ${task.name}`;
       await schedule(
         {
-          title:
-            offset === 7
-              ? `Manutenção em 7 dias: ${task.name}`
-              : `Manutenção vence hoje: ${task.name}`,
+          title,
           body: `A cada ${task.intervalMonths} meses. Última em ${formatDate(task.lastDate)}.`,
           data: { kind: "time" },
           ...(Platform.OS === "android" ? { channelId: CHANNEL } : {}),

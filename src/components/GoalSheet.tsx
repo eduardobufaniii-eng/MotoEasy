@@ -2,8 +2,9 @@ import React, { useState } from "react";
 import { View } from "react-native";
 import { useStore } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
-import { parseAmount } from "@/lib/format";
-import { Btn, Field, Row, Sheet, T } from "./ui";
+import { parseAmount, money } from "@/lib/format";
+import { goalPlan } from "@/lib/goals";
+import { Btn, Card, Field, Row, Sheet, T, Toggle } from "./ui";
 import { useToast } from "./Toast";
 
 const toInput = (n: number) => (n > 0 ? n.toFixed(2).replace(".", ",") : "");
@@ -21,20 +22,36 @@ export function GoalSheet({ visible, onClose }: { visible: boolean; onClose: () 
   const [goal, setGoal] = useState("");
   const [reserve, setReserve] = useState("");
   const [pct, setPct] = useState("");
+  const [workDays, setWorkDays] = useState("6");
+  const [smart, setSmart] = useState(true);
 
   if (visible && !seed) {
     setSeed(true);
     setGoal(toInput(state.settings.dailyGoal));
     setReserve(toInput(state.settings.reserveGoal));
     setPct(String(state.settings.reservePct ?? 0));
+    setWorkDays(String(state.settings.workDays || 6));
+    setSmart(state.settings.smartGoal !== false);
   }
   if (!visible && seed) setSeed(false);
+
+  const preview = goalPlan({
+    ...state,
+    settings: {
+      ...state.settings,
+      dailyGoal: Math.max(0, parseAmount(goal)),
+      workDays: Math.min(7, Math.max(1, Math.round(parseAmount(workDays) || 6))),
+      smartGoal: smart,
+    },
+  });
 
   const save = () => {
     updateSettings({
       dailyGoal: personal ? state.settings.dailyGoal : Math.max(0, parseAmount(goal)),
       reserveGoal: Math.max(0, parseAmount(reserve)),
       reservePct: Math.min(100, Math.max(0, parseAmount(pct))),
+      workDays: Math.min(7, Math.max(1, Math.round(parseAmount(workDays) || 6))),
+      smartGoal: smart,
     });
     onClose();
     show("Meta atualizada.");
@@ -64,6 +81,49 @@ export function GoalSheet({ visible, onClose }: { visible: boolean; onClose: () 
             Se o dia rendeu R$ 100 e gastou R$ 30, o lucro é R$ 70. Deixe em branco para desligar a
             meta.
           </T>
+        </>
+      )}
+
+      {personal ? null : (
+        <>
+          <Field
+            label="Quantos dias por semana você roda?"
+            value={workDays}
+            onChangeText={setWorkDays}
+            keyboardType="number-pad"
+            placeholder="6"
+            hint="A meta inteligente divide as contas fixas por esses dias."
+          />
+          <Toggle
+            label="Meta inteligente"
+            desc="Soma contas fixas, parcela da moto e reserva no que você precisa faturar."
+            value={smart}
+            onChange={setSmart}
+          />
+          {smart ? (
+            <Card style={{ marginTop: 4, marginBottom: 10 }}>
+              <T size={11.5} color={c.muted} style={{ lineHeight: 17 }}>
+                Pra sobrar {money(preview.netGoal)} e ainda cobrir o dia, fature{" "}
+                <T size={11.5} weight="bold" color={c.accent}>
+                  {money(preview.grossGoal)}
+                </T>
+                .
+              </T>
+              {preview.parts.slice(1).map((p) => (
+                <Row key={p.label} style={{ marginTop: 7 }}>
+                  <T size={10.5} color={c.muted}>
+                    {p.label}
+                  </T>
+                  <T size={10.5} weight="semi">
+                    {money(p.value)}
+                  </T>
+                </Row>
+              ))}
+              <T size={9.5} color={c.muted2} style={{ marginTop: 8 }}>
+                {preview.workDaysMonth} dias de trabalho no mês.
+              </T>
+            </Card>
+          ) : null}
         </>
       )}
 
